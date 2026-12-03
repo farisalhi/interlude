@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Activity Embedding (see Adaptive.kt): which screens sit side by side on wide
+    windows. Splits need at least 600dp of width; tall portrait tablets (more than
+    1.4 times as tall as wide) stay single-pane, with content held to a readable
+    width instead.
+-->
+<resources xmlns:window="http://schemas.android.com/apk/res-auto">
+
+    <!-- Home or Lists on the left; a definition or a word list on the right. Opening
+         another one from the left replaces what's on the right (clearTop), so each
+         lookup from Home starts a fresh trail. -->
+    <SplitPairRule
+        window:splitRatio="0.5"
+        window:splitMinWidthDp="600"
+        window:finishPrimaryWithSecondary="never"
+        window:finishSecondaryWithPrimary="always"
+        window:clearTop="true">
+        <SplitPairFilter
+            window:primaryActivityName="com.farisalhi.interlude.MainActivity"
+            window:secondaryActivityName="com.farisalhi.interlude.DefinitionActivity" />
+        <SplitPairFilter
+            window:primaryActivityName="com.farisalhi.interlude.MainActivity"
+            window:secondaryActivityName="com.farisalhi.interlude.WordListActivity" />
+    </SplitPairRule>
+
+    <!-- A word list on the left and its words' definitions on the right: opening a
+         word moves the list over, and Back brings Home back. -->
+    <SplitPairRule
+        window:splitRatio="0.5"
+        window:splitMinWidthDp="600"
+        window:finishPrimaryWithSecondary="never"
+        window:finishSecondaryWithPrimary="always"
+        window:clearTop="true">
+        <SplitPairFilter
+            window:primaryActivityName="com.farisalhi.interlude.WordListActivity"
+            window:secondaryActivityName="com.farisalhi.interlude.DefinitionActivity" />
+    </SplitPairRule>
+
+    <!-- Until a word is chosen, Home's right pane says where it will appear, so the
+         layout doesn't jump from one pane to two. Closing Home closes it too. -->
+    <SplitPlaceholderRule
+        window:placeholderActivityName="com.farisalhi.interlude.DefinitionPlaceholderActivity"
+        window:splitRatio="0.5"
+        window:splitMinWidthDp="600"
+        window:finishPrimaryWithPlaceholder="always"
+        window:stickyPlaceholder="false">
+        <ActivityFilter window:activityName="com.farisalhi.interlude.MainActivity" />
+    </SplitPlaceholderRule>
+</resources>

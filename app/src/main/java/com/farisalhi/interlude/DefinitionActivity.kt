@@ -27,6 +27,7 @@ class DefinitionActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        lockPortraitOnPhones()
         val selected = intent.definitionEntry() ?: run {
             finish()
             return

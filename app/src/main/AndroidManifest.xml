@@ -11,6 +11,7 @@
         </intent>
     </queries>
     <application
+        android:name=".InterludeApp"
         android:icon="@mipmap/ic_launcher"
         android:theme="@style/AppTheme"
         android:label="@string/app_name"
@@ -18,15 +19,21 @@
         android:fullBackupContent="@xml/backup_rules"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:supportsRtl="true">
+        <!-- Two panes side by side on large screens (Adaptive.kt, res/xml/split_rules.xml). -->
+        <property
+            android:name="android.window.PROPERTY_ACTIVITY_EMBEDDING_SPLITS_ENABLED"
+            android:value="true" />
+        <activity
+            android:name=".DefinitionPlaceholderActivity"
+            android:exported="false"
+            android:enableOnBackInvokedCallback="true" />
         <activity
             android:name=".DefinitionActivity"
-            android:screenOrientation="portrait"
             android:exported="false"
             android:enableOnBackInvokedCallback="true" />
         <!-- adjustResize: reading mode (a search page) opens over the list. -->
         <activity
             android:name=".WordListActivity"
-            android:screenOrientation="portrait"
             android:exported="false"
             android:enableOnBackInvokedCallback="true"
             android:windowSoftInputMode="adjustResize" />
@@ -51,7 +58,7 @@
                 <data android:mimeType="text/plain" />
             </intent-filter>
         </activity>
-        <activity android:name=".MainActivity" android:screenOrientation="portrait" android:exported="true" android:enableOnBackInvokedCallback="true" android:windowSoftInputMode="adjustResize">
+        <activity android:name=".MainActivity" android:exported="true" android:enableOnBackInvokedCallback="true" android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />

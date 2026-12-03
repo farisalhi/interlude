@@ -47,6 +47,7 @@ class WordListActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        lockPortraitOnPhones()
         val listId = intent.getStringExtra("listId") ?: run {
             finish()
             return

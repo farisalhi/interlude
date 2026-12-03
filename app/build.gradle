@@ -137,6 +137,8 @@ dependencies {
     // Applies the baseline profiles (this app's, and those Compose and Material3
     // ship) on sideloaded installs too, so first-use code is compiled ahead of time.
     implementation 'androidx.profileinstaller:profileinstaller:1.4.1'
+    // Activity Embedding: two panes side by side on large screens (Adaptive.kt).
+    implementation 'androidx.window:window:1.5.1'
     // Material Color Utilities (the HCT colour science behind Android's Wallpaper &
     // style themes), to build a list's own colour scheme from a seed colour, offline.
     // 4.1.1 is the newest built with a Kotlin this project's compiler can read.

@@ -133,9 +133,11 @@ internal fun rememberToolbarTones(): ToolbarTones {
     }
 }
 
-// Content stops widening past this on tablets, foldables and landscape, so lines
-// and list rows stay readable; the page around it keeps its own colour.
-private val ContentMaxWidth = 840.dp
+// Content stops widening past this on tablets, unfolded foldables and landscape,
+// so lines stay a readable length (about 75 characters of body text) and list rows
+// don't stretch; the page around it keeps its own colour. The same cap as Material's
+// bottom sheets. In a split (Adaptive.kt) each pane is narrower than this anyway.
+private val ContentMaxWidth = 640.dp
 
 /** Side inset for page content: 16dp, or wider to centre a ContentMaxWidth column. */
 @Composable

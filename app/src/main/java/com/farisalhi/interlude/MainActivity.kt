@@ -16,6 +16,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        lockPortraitOnPhones()
         Warmup.prefetchPreferences(applicationContext)
         // Poster fonts and list colour schemes are built once the first frame is up,
         // so they don't compete with it; Lists and the first definition then open warm.
