@@ -34,3 +34,6 @@ skills-lock.json
 
 # Generated from data/ at build time (tools/build_dictionary.py)
 app/src/main/assets/dictionary.db
+
+# Release outputs (attached to GitHub Releases, not committed)
+release/

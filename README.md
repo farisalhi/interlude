@@ -22,6 +22,22 @@ to look a word up.
 The only network use is an optional button that opens a web search for a word in
 your browser. It appears only while the phone is online.
 
+## Installing
+
+Download the APK from the [latest release](https://github.com/farisalhi/interlude/releases/latest)
+and open it on your phone (Android 8.0 or newer). You may need to allow installs
+from your browser or file manager.
+
+Every release is signed with the same key. To check that an APK really comes from
+this project, compare its signing certificate with this SHA-256 fingerprint:
+
+```
+79:F9:87:AE:FF:C1:8F:48:54:51:C9:80:0C:3A:A7:C1:6C:BD:F8:3E:05:69:62:C2:C8:A5:06:B5:FC:0E:3A:A8
+```
+
+For example, with the Android SDK's `apksigner verify --print-certs interlude-1.0.0.apk`,
+or `keytool -printcert -jarfile interlude-1.0.0.apk`.
+
 ## Building
 
 Requirements:
