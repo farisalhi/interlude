@@ -1,0 +1,598 @@
+package com.farisalhi.interlude
+
+import android.content.Context
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.FastOutLinearInEasing
+import androidx.compose.animation.core.LinearOutSlowInEasing
+import kotlinx.coroutines.flow.first
+import androidx.compose.animation.core.Animatable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.staggeredgrid.itemsIndexed
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Clear
+import androidx.compose.material.icons.rounded.History
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ListItemDefaults
+import androidx.compose.material3.ListItemShapes
+import androidx.compose.material3.SegmentedListItem
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.blur.BlurRadiusSpec
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
+import kotlinx.coroutines.launch
+
+@Composable
+@OptIn(ExperimentalMaterial3Api::class)
+internal fun SearchScreen(
+    repository: DictionaryRepository,
+    recentStore: RecentSearchStore,
+    // Home's already-loaded recents, so the list is built in the first frame,
+    // hidden behind the FAB, rather than mid-animation when a fresh lookup lands.
+    initialRecents: List<Entry> = emptyList(),
+    modifier: Modifier = Modifier,
+    contentBlur: () -> Float = { 0f },
+    // Overrides the field's hint (reading mode names the list words go to).
+    placeholder: String? = null,
+    // Reading mode's hooks; plain search leaves them unset.
+    // Told of every edit to the field.
+    onQueryChange: (String) -> Unit = {},
+    // Stands in for the best match at the top of the results, as a card; open
+    // shows its definition the way a result row does.
+    bestMatch: (@Composable (entry: Entry, open: () -> Unit) -> Unit)? = null,
+    // Replaces Recent searches while the field is empty.
+    idleContent: (LazyListScope.() -> Unit)? = null,
+    // The keyboard's action key hands over the best match (instead of opening
+    // it) and the field clears for the next word.
+    onSubmit: ((Entry) -> Unit)? = null,
+    // How long the opened word stays in the field after returning from its
+    // definition, before its card eases out and the field clears.
+    returnSettleMillis: Long = ReturnTransitionMillis,
+    onBack: () -> Unit,
+    onOpenDefinition: (Entry) -> Unit
+) {
+    var query by rememberSaveable { mutableStateOf("") }
+    val contentInset = contentHorizontalInset()
+    val focusRequester = remember { FocusRequester() }
+    val keyboardController = LocalSoftwareKeyboardController.current
+    val scope = rememberCoroutineScope()
+    var recentWords by remember { mutableStateOf(recentStore.load()) }
+    var recentEntries by remember { mutableStateOf(initialRecents) }
+    var searchResult by remember { mutableStateOf(SearchResultsState("", emptyList())) }
+    val context = LocalContext.current
+    val searchPreferences = remember { context.getSharedPreferences("search", Context.MODE_PRIVATE) }
+    // The last tab used is where search opens next time.
+    // Thesaurus tab (off; see Thesaurus.kt): search is always the dictionary. To
+    // bring the tab back, restore the remembered mode below and the toggle, swipe
+    // and header height marked "Thesaurus tab" further down.
+    var mode by remember { mutableStateOf(SearchMode.Dictionary) }
+    // var mode by remember {
+    //     mutableStateOf(SearchMode.entries.firstOrNull { it.name == searchPreferences.getString("mode", null) } ?: SearchMode.Dictionary)
+    // }
+    fun selectMode(selected: SearchMode) {
+        mode = selected
+        searchPreferences.edit().putString("mode", selected.name).apply()
+    }
+    var thesaurusResult by remember { mutableStateOf(ThesaurusResultsState("", emptyList())) }
+    val listState = rememberLazyListState()
+    val edgeHaptics = rememberEdgeHaptics()
+    val appHaptics = rememberAppHaptics()
+    val searching = searchResult.query != query
+    // While the next query's results load, the last ones stay up rather than
+    // the rows blinking out on every keystroke.
+    val suggestions = if (query.isBlank()) emptyList() else searchResult.entries
+    val entries = if (query.isBlank()) recentEntries else suggestions
+    LaunchedEffect(Unit) {
+        // Focus as soon as the search field has had its first frame. The keyboard
+        // opens alongside the circular reveal instead of waiting for it to end.
+        androidx.compose.runtime.withFrameNanos { }
+        focusRequester.requestFocus()
+        keyboardController?.show()
+    }
+    // New recents join the list once it's back on screen (see WordHistory.kt).
+    val shownRecents = rememberArrivals(recentWords, ready = query.isBlank())
+    LaunchedEffect(shownRecents) {
+        recentEntries = repository.lookupWords(shownRecents)
+    }
+    LaunchedEffect(query) {
+        searchResult = SearchResultsState(
+            query,
+            if (query.isBlank()) emptyList() else repository.search(query)
+        )
+    }
+    LaunchedEffect(searchResult, mode) {
+        if (mode != SearchMode.Thesaurus || thesaurusResult.query == searchResult.query) return@LaunchedEffect
+        val result = searchResult
+        thesaurusResult = ThesaurusResultsState(
+            result.query,
+            kotlinx.coroutines.withContext(Dispatchers.Default) { thesaurusEntries(result.query, result.entries) }
+        )
+    }
+    // In the thesaurus, tapping a word looks it up in place; start it at the top.
+    // Thesaurus hops (a chip, a row or a recent) are a trail: Back retraces it,
+    // returning to each word where it was scrolled. Typing starts a new trail.
+    val hopTrail = remember { androidx.compose.runtime.mutableStateListOf<ThesaurusHop>() }
+    val hopShift = remember { Animatable(0f) }
+    val hopAlpha = remember { Animatable(1f) }
+    var hopJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+    val density = LocalDensity.current
+
+    // M3 shared axis X: the current word fades out drifting away, then the next
+    // slides in 30dp from the side it is coming from (forward from the end, back
+    // from the start) once its results are ready, so nothing pops in.
+    fun hopTo(word: String, forward: Boolean, scrollIndex: Int = 0, scrollOffset: Int = 0) {
+        hopJob?.cancel()
+        hopJob = scope.launch {
+            keyboardController?.hide()
+            val direction = if (forward) 1f else -1f
+            kotlinx.coroutines.coroutineScope {
+                launch { hopAlpha.animateTo(0f, tween(ThesaurusHopOutMillis, easing = LinearEasing)) }
+                hopShift.animateTo(-direction, tween(ThesaurusHopOutMillis, easing = FastOutLinearInEasing))
+            }
+            query = word
+            kotlinx.coroutines.withTimeoutOrNull(1000) {
+                androidx.compose.runtime.snapshotFlow { thesaurusResult.query }.first { it == word }
+            }
+            // Let the new results lay out before scrolling to where they were left.
+            androidx.compose.runtime.withFrameNanos { }
+            listState.scrollToItem(scrollIndex, scrollOffset)
+            hopShift.snapTo(direction)
+            kotlinx.coroutines.coroutineScope {
+                launch { hopAlpha.animateTo(1f, tween(ThesaurusHopInMillis, easing = LinearOutSlowInEasing)) }
+                hopShift.animateTo(0f, tween(ThesaurusHopInMillis, easing = ThesaurusHopInEasing))
+            }
+        }
+    }
+
+    fun lookUpInThesaurus(word: String) {
+        if (word == query) return
+        hopTrail.add(ThesaurusHop(query, listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset))
+        hopTo(word, forward = true)
+    }
+
+    // A trail belongs to the thesaurus; switching tabs ends it.
+    LaunchedEffect(mode) { hopTrail.clear() }
+    val canHopBack = mode == SearchMode.Thesaurus && hopTrail.isNotEmpty()
+    fun hopBack() {
+        appHaptics(Haptic.LowTick)
+        val previous = hopTrail.removeAt(hopTrail.lastIndex)
+        hopTo(previous.query, forward = false, previous.scrollIndex, previous.scrollOffset)
+    }
+    androidx.activity.compose.BackHandler(enabled = canHopBack) { hopBack() }
+
+    fun editQuery(text: String) {
+        hopJob?.cancel()
+        hopTrail.clear()
+        query = text
+        onQueryChange(text)
+        scope.launch {
+            hopShift.snapTo(0f)
+            hopAlpha.snapTo(1f)
+        }
+    }
+
+    // Clearing for the next word after a reading-mode save: the card (and the
+    // rows under it) ease out first rather than vanishing with the query.
+    val resultsExit = remember { Animatable(0f) }
+    suspend fun clearForNextWord() {
+        if (bestMatch != null) {
+            resultsExit.animateTo(1f, tween(ResultsExitMillis, easing = FastOutLinearInEasing))
+        }
+        editQuery("")
+        listState.scrollToItem(0)
+        resultsExit.snapTo(0f)
+    }
+
+    // Coming back from a definition opened here starts a fresh search: the field
+    // is cleared (and ready to type in) rather than holding the last word.
+    var clearOnReturn by remember { mutableStateOf(false) }
+    fun openDefinition(entry: Entry) {
+        clearOnReturn = true
+        onOpenDefinition(entry)
+    }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        if (clearOnReturn) {
+            clearOnReturn = false
+            // The definition just opened added itself to recents; show it there.
+            recentWords = recentStore.load()
+            focusRequester.requestFocus()
+            keyboardController?.show()
+            val returnedTo = query
+            scope.launch {
+                kotlinx.coroutines.delay(returnSettleMillis)
+                // Typing in the meantime keeps what was typed.
+                if (query != returnedTo) return@launch
+                clearForNextWord()
+            }
+        }
+    }
+
+    // Switching tabs (the toggle or a swipe) slides the results across like the
+    // Home and Lists tabs: out toward the side being left, in from the other,
+    // once the new tab's results are ready.
+    fun switchMode(selected: SearchMode) {
+        if (selected == mode) return
+        hopJob?.cancel()
+        hopJob = scope.launch {
+            val direction = if (selected == SearchMode.Thesaurus) 1f else -1f
+            kotlinx.coroutines.coroutineScope {
+                launch { hopAlpha.animateTo(0f, tween(ThesaurusHopOutMillis, easing = LinearEasing)) }
+                hopShift.animateTo(-direction, tween(ThesaurusHopOutMillis, easing = FastOutLinearInEasing))
+            }
+            selectMode(selected)
+            if (selected == SearchMode.Thesaurus && query.isNotBlank()) {
+                kotlinx.coroutines.withTimeoutOrNull(1000) {
+                    androidx.compose.runtime.snapshotFlow { thesaurusResult.query }.first { it == query }
+                }
+            }
+            androidx.compose.runtime.withFrameNanos { }
+            listState.scrollToItem(0)
+            hopShift.snapTo(direction)
+            kotlinx.coroutines.coroutineScope {
+                launch { hopAlpha.animateTo(1f, tween(ThesaurusHopInMillis, easing = LinearOutSlowInEasing)) }
+                hopShift.animateTo(0f, tween(ThesaurusHopInMillis, easing = ThesaurusHopInEasing))
+            }
+        }
+    }
+    var searchFieldBounds by remember { mutableStateOf<Rect?>(null) }
+    var screenCoordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
+
+    fun submitSearch(submittedQuery: String) {
+        // Thesaurus results are already on screen; Search just puts the keyboard away.
+        if (mode == SearchMode.Thesaurus) {
+            keyboardController?.hide()
+            return
+        }
+        scope.launch {
+            val result = suggestions.takeIf { !searching }?.firstOrNull()
+                ?: repository.search(submittedQuery).firstOrNull()
+            if (query != submittedQuery || result == null) return@launch
+            if (onSubmit != null) {
+                onSubmit(result)
+                // Long enough to watch the save land before the field clears.
+                kotlinx.coroutines.delay(SubmitSettleMillis)
+                if (query != submittedQuery) return@launch
+                clearForNextWord()
+            } else openDefinition(result)
+        }
+    }
+
+    // Same recessed page / bright card pairing as Home, so results read as the same rows.
+    val searchPageColor = DictionarySurfaces.page
+    val progressiveBlurSupported = android.os.Build.VERSION.SDK_INT >= 33
+    Box(
+        modifier.fillMaxSize()
+            .onGloballyPositioned { screenCoordinates = it }
+            // Thesaurus tab: swipe between Dictionary and Thesaurus.
+            // // Swipe between Dictionary and Thesaurus, as Home swipes between its
+            // // tabs: only a swipe toward the other tab is claimed, and never one
+            // // that starts in the search field (that drags the cursor).
+            // .pointerInput(mode) {
+            //     awaitEachGesture {
+            //         val down = awaitFirstDown(pass = PointerEventPass.Initial)
+            //         val downInRoot = screenCoordinates?.takeIf { it.isAttached }?.localToRoot(down.position)
+            //         if (downInRoot != null && searchFieldBounds?.contains(downInRoot) == true) return@awaitEachGesture
+            //         var claimed = false
+            //         var totalX = 0f
+            //         var totalY = 0f
+            //         while (true) {
+            //             val event = awaitPointerEvent(PointerEventPass.Initial)
+            //             val change = event.changes.firstOrNull { it.id == down.id } ?: break
+            //             if (!change.pressed) break
+            //             val delta = change.positionChange()
+            //             if (!claimed) {
+            //                 totalX += delta.x
+            //                 totalY += delta.y
+            //                 if (maxOf(abs(totalX), abs(totalY)) <= viewConfiguration.touchSlop) continue
+            //                 if (abs(totalY) > abs(totalX)) break
+            //                 if (abs(totalX) <= viewConfiguration.touchSlop) continue
+            //                 val towardOtherTab = if (mode == SearchMode.Dictionary) totalX < 0f else totalX > 0f
+            //                 if (!towardOtherTab) break
+            //                 claimed = true
+            //                 appHaptics(Haptic.Tick)
+            //                 switchMode(if (totalX < 0f) SearchMode.Thesaurus else SearchMode.Dictionary)
+            //             }
+            //             change.consume()
+            //         }
+            //     }
+            // }
+    ) {
+        val transitionBlurSupported = android.os.Build.VERSION.SDK_INT >= 31
+        Box(Modifier.fillMaxSize().then(if (transitionBlurSupported) Modifier.blur {
+            blurRadiusSpec = BlurRadiusSpec.uniform(10.dp * contentBlur().coerceIn(0f, 1f))
+        } else Modifier)) {
+        // Keep the Search surface edge-to-edge beneath the transparent gesture bar.
+        Box(Modifier.fillMaxSize().background(searchPageColor))
+        // 56dp search bar with 8dp above and below it, then an 8dp gap before results.
+        // Then the 40dp Dictionary/Thesaurus toggle and 8dp below it.
+        val headerContentHeight = SearchBarHeight + 8.dp * 3
+        // Thesaurus tab: + SearchModeToggleHeight + 8.dp for the toggle.
+        val statusBarPadding = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+        LazyColumn(
+            state = listState,
+            modifier = Modifier.fillMaxSize()
+                .then(edgeHaptics)
+                .graphicsLayer {
+                    translationX = hopShift.value * with(density) { ThesaurusHopDistance.toPx() }
+                    alpha = hopAlpha.value
+                }
+                .imePadding()
+                .then(if (progressiveBlurSupported) Modifier.progressiveHeaderBlur {
+                    statusBarPadding + headerContentHeight
+                } else Modifier),
+            contentPadding = PaddingValues(
+                start = contentInset,
+                end = contentInset,
+                top = statusBarPadding + headerContentHeight + 8.dp,
+                bottom = 8.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+            ),
+            verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)
+        ) {
+            if (query.isBlank() && idleContent != null) {
+                idleContent()
+            } else if (query.isBlank()) {
+                wordHistoryItems(
+                    key = "recent",
+                    title = "Recent searches",
+                    emptyText = "Your recent searches will appear here.",
+                    entries = recentEntries,
+                    historyIcon = true,
+                    onOpen = { entry ->
+                        if (mode == SearchMode.Thesaurus) lookUpInThesaurus(entry.word) else openDefinition(entry)
+                    }
+                )
+            } else if (mode == SearchMode.Thesaurus) {
+                val results = thesaurusResult.takeIf { it.query == query }?.entries
+                if (results != null && results.isEmpty()) {
+                    item(key = "no-thesaurus-results") {
+                        SegmentedListItem(
+                            shapes = ListItemDefaults.segmentedShapes(index = 0, count = 1),
+                            content = { Text("No similar words") },
+                            supportingContent = { Text("Try another word or spelling") },
+                            colors = ListItemDefaults.segmentedColors(containerColor = DictionarySurfaces.card)
+                        )
+                    }
+                } else if (results != null) {
+                    itemsIndexed(results, key = { _, result -> "thesaurus:${result.entry.word}" }) { index, result ->
+                        if (result.exact) {
+                            ThesaurusCard(
+                                result, index, results.size,
+                                onOpenDefinition = { openDefinition(result.entry) },
+                                onWordTap = ::lookUpInThesaurus
+                            )
+                        } else {
+                            ThesaurusRow(result, index, results.size) { lookUpInThesaurus(result.entry.word) }
+                        }
+                    }
+                }
+            } else if (!searching && suggestions.isEmpty()) {
+                item(key = "no-results") {
+                    SegmentedListItem(
+                        shapes = ListItemDefaults.segmentedShapes(index = 0, count = 1),
+                        content = { Text("No matches") },
+                        supportingContent = { Text("Try another spelling") },
+                        colors = ListItemDefaults.segmentedColors(containerColor = DictionarySurfaces.card)
+                    )
+                }
+            } else {
+                val best = entries.firstOrNull()?.takeIf { bestMatch != null }
+                if (best != null) {
+                    item(key = "best:${best.word}") {
+                        Box(
+                            Modifier.animateItem().padding(bottom = 8.dp).graphicsLayer {
+                                // Shrinks back, lifting away as it fades.
+                                val exit = resultsExit.value
+                                alpha = 1f - exit
+                                scaleX = 1f - 0.06f * exit
+                                scaleY = 1f - 0.06f * exit
+                                translationY = -12.dp.toPx() * exit
+                            }
+                        ) { bestMatch?.invoke(best) { openDefinition(best) } }
+                    }
+                }
+                val rest = if (best != null) entries.filterNot { it.word == best.word } else entries
+                itemsIndexed(rest, key = { _, entry -> "result:${entry.word}:${entry.part}" }) { index, entry ->
+                    Box(Modifier.graphicsLayer { alpha = 1f - resultsExit.value }) {
+                        SearchResultRow(entry, index, rest.size, recent = false) {
+                            openDefinition(entry)
+                        }
+                    }
+                }
+            }
+        }
+        Column(
+            modifier = Modifier.fillMaxWidth().then(
+                // Drawn from the screen's top edge so the treatment continues
+                // behind the status bar without a seam.
+                if (progressiveBlurSupported) Modifier.headerScrimBehind(searchPageColor)
+                else Modifier.background(searchPageColor)
+            )
+        ) {
+            // M3 full-screen search view: the search bar is the header, with Back as
+            // its leading icon, rather than a titled app bar above a separate field.
+            Column(Modifier.statusBarsPadding()) {
+                TextField(
+                    value = query,
+                    onValueChange = ::editQuery,
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = contentInset, vertical = 8.dp)
+                        .height(SearchBarHeight)
+                        .onGloballyPositioned { searchFieldBounds = it.boundsInRoot() }
+                        .focusRequester(focusRequester),
+                    textStyle = MaterialTheme.typography.bodyLarge,
+                    singleLine = true,
+                    shape = CircleShape,
+                    placeholder = {
+                        Text(
+                            placeholder ?: if (mode == SearchMode.Thesaurus) "Search thesaurus" else "Search dictionary",
+                            style = MaterialTheme.typography.bodyLarge,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    },
+                    leadingIcon = {
+                        IconButton(onClick = { if (canHopBack) hopBack() else onBack() }, modifier = Modifier.padding(start = 4.dp)) {
+                            Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
+                        }
+                    },
+                    trailingIcon = {
+                        if (query.isNotEmpty()) {
+                            IconButton(onClick = { editQuery("") }) {
+                                Icon(Icons.Rounded.Clear, contentDescription = "Clear search")
+                            }
+                        }
+                    },
+                    colors = TextFieldDefaults.colors(
+                        focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                        unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                        focusedIndicatorColor = Color.Transparent,
+                        unfocusedIndicatorColor = Color.Transparent
+                    ),
+                    keyboardOptions = KeyboardOptions(imeAction = if (onSubmit != null) ImeAction.Done else ImeAction.Search),
+                    keyboardActions = KeyboardActions(
+                        onSearch = { submitSearch(query) },
+                        onDone = { submitSearch(query) }
+                    )
+                )
+                // Thesaurus tab: the Dictionary | Thesaurus toggle.
+                // SearchModeToggle(
+                //     mode = mode,
+                //     onSelect = ::switchMode,
+                //     modifier = Modifier.padding(horizontal = contentInset).padding(bottom = 8.dp)
+                // )
+                Spacer(Modifier.height(8.dp))
+            }
+        }
+        }
+    }
+}
+
+@Composable
+internal fun SearchResultRow(
+    entry: Entry,
+    index: Int,
+    count: Int,
+    recent: Boolean,
+    onClick: () -> Unit
+) {
+    SegmentedListItem(
+        onClick = onClick,
+        shapes = ListItemDefaults.segmentedShapes(index = index, count = count),
+        // Styled like DictionaryEntryRow so a word looks the same here and on Home.
+        content = { Text(entry.word, style = MaterialTheme.typography.titleMedium) },
+        supportingContent = {
+            Text(
+                entry.definition.lines().firstOrNull().orEmpty().replaceFirst(Regex("^\\d+\\.\\s*"), ""),
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        },
+        // Only recents get an icon; on every result a magnifier would be noise.
+        leadingContent = if (recent) {
+            { Icon(Icons.Rounded.History, contentDescription = null) }
+        } else null,
+        modifier = Modifier.fillMaxWidth(),
+        colors = ListItemDefaults.segmentedColors(containerColor = DictionarySurfaces.card)
+    )
+}
+
+private val SearchBarHeight = 56.dp
+
+private const val SubmitSettleMillis = 650L
+
+// Roughly a definition's close transition; anything shown on return waits it out.
+internal const val ReturnTransitionMillis = 350L
+
+private const val ResultsExitMillis = 200
+
+private data class SearchResultsState(val query: String, val entries: List<Entry>)
+
+@Composable
+internal fun DictionaryEntryRow(
+    entry: Entry,
+    collections: WordCollections,
+    shapes: ListItemShapes,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    WordListMenu(entry.word, collections, modifier) { openMenu ->
+        SegmentedListItem(
+            onClick = onClick,
+            onLongClick = openMenu,
+            onLongClickLabel = "Choose lists",
+            shapes = shapes,
+            content = { Text(entry.word, style = MaterialTheme.typography.titleMedium) },
+            supportingContent = {
+                Text(
+                    entry.definition.lines().firstOrNull().orEmpty().replaceFirst(Regex("^\\d+\\.\\s*"), ""),
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 3,
+                    overflow = TextOverflow.Ellipsis
+                )
+            },
+            colors = ListItemDefaults.segmentedColors(containerColor = DictionarySurfaces.card),
+            modifier = Modifier.fillMaxWidth()
+        )
+    }
+}

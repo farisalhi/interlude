@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 12+ (API 31+): what Auto Backup saves to Google, and what moves to a new phone. -->
+<!-- Only the user's own data is included. dictionary.db is left out: it is copied from the APK's assets on first launch. -->
+<data-extraction-rules>
+    <cloud-backup>
+        <include domain="sharedpref" path="saved_words.xml" />
+        <include domain="sharedpref" path="word_lists.xml" />
+        <include domain="sharedpref" path="recent_searches.xml" />
+    </cloud-backup>
+    <device-transfer>
+        <include domain="sharedpref" path="saved_words.xml" />
+        <include domain="sharedpref" path="word_lists.xml" />
+        <include domain="sharedpref" path="recent_searches.xml" />
+    </device-transfer>
+</data-extraction-rules>

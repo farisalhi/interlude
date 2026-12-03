@@ -1,0 +1,15 @@
+Dictionary data: Open English Wordnet 2025+.
+Derived from Princeton WordNet and Open English Wordnet community contributions.
+Licensed under Creative Commons Attribution 4.0 International (CC BY 4.0).
+License: https://creativecommons.org/licenses/by/4.0/
+Changes: converted to SQLite, combined headword variants, grouped senses and examples by part of speech.
+Underlying Princeton WordNet notices: see WORDNET-LICENSE.txt.
+Source: https://en-word.net/
+Download: https://en-word.net/downloads/english-wordnet-2025-plus-json.zip
+
+Interlude is an independent offline reader and is not affiliated with
+Princeton University, the Open English Wordnet community, or Carnegie Mellon University.
+
+US pronunciation guides: approximate respellings derived from CMUdict.
+Source: https://github.com/cmusphinx/cmudict
+Copyright Carnegie Mellon University. See CMUDICT-LICENSE.txt.

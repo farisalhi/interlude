@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 8–11 (API 26–30): same rules as data_extraction_rules.xml. Keep both files in sync. -->
+<full-backup-content>
+    <include domain="sharedpref" path="saved_words.xml" />
+    <include domain="sharedpref" path="word_lists.xml" />
+    <include domain="sharedpref" path="recent_searches.xml" />
+</full-backup-content>

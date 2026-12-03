@@ -1,0 +1,81 @@
+# Interlude: Offline Dictionary
+
+A calm, fully offline English dictionary for Android, built with Jetpack Compose
+and Material 3 Expressive. No account, no ads, no tracking, and no network needed
+to look a word up.
+
+<!-- Screenshots: add a few phone screenshots here, e.g. docs/screenshots/home.png -->
+
+## Features
+
+- **Over 150,000 entries** from Open English WordNet, stored on the device.
+- **Pronunciation guides** (approximate US respellings from CMUdict) and spoken
+  pronunciation through the phone's own text-to-speech engine.
+- **Thesaurus:** synonyms and antonyms under each meaning, each one a tap away.
+- **Tappable definitions:** tap any word in a definition to look it up, and long
+  press Back to jump along the trail of words you followed.
+- **Define from any app:** select text anywhere and choose *Define*, or share text
+  to Interlude, to see its meaning in a sheet over the app you're in.
+- **Saved words and lists**, each list with its own colour theme.
+- **Reading mode** for looking up words one after another while you read.
+
+The only network use is an optional button that opens a web search for a word in
+your browser. It appears only while the phone is online.
+
+## Building
+
+Requirements:
+
+- Android Studio (or the Android SDK command-line tools) with JDK 17 or newer
+- Python 3 on your `PATH`. The build uses it to generate the dictionary database.
+  Set the `PYTHON` environment variable to use a different interpreter.
+
+```bash
+./gradlew assembleDebug
+```
+
+The dictionary database (`dictionary.db`, about 65 MB) isn't stored in the
+repository. The `buildDictionary` Gradle task builds it from the source data in
+[`data/`](data) using [`tools/build_dictionary.py`](tools/build_dictionary.py),
+and it reruns only when that data or the scripts change.
+
+### Release builds
+
+`./gradlew bundleRelease` produces a minified Android App Bundle. To sign it, copy
+[`keystore.properties.example`](keystore.properties.example) to
+`keystore.properties` and fill in your own upload key, or set the
+`UPLOAD_STORE_FILE`, `UPLOAD_STORE_PASSWORD`, `UPLOAD_KEY_ALIAS` and
+`UPLOAD_KEY_PASSWORD` environment variables. Without either, release builds are
+left unsigned.
+
+## Dictionary data
+
+- **Open English WordNet 2025+**, derived from Princeton WordNet, licensed under
+  [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+  Source: <https://en-word.net/>
+- **CMUdict** (Carnegie Mellon University Pronouncing Dictionary), under a BSD-style
+  license. Source: <https://github.com/cmusphinx/cmudict>
+
+The full notices are in [`app/src/main/assets`](app/src/main/assets) and inside the
+app under *Licenses and attribution*. Interlude is an independent project and is
+not affiliated with Princeton University, the Open English WordNet community or
+Carnegie Mellon University.
+
+## Privacy
+
+Interlude collects no data. Your searches, saved words and lists stay on your
+device, and nothing is sent anywhere.
+
+## License
+
+Interlude is free software, licensed under the
+[GNU General Public License v3.0 or later](LICENSE). You may use, study, change
+and share it, and any version you distribute must also be released under the GPL
+with its full source code.
+
+### Name and icon
+
+The GPL covers the code, not the Interlude name or app icon. If you publish a
+modified version, give it a different name and icon so people don't mistake it
+for the official app. Forks for personal use, or ones you contribute back here,
+don't need to change anything.

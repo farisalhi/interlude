@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The app's page colour (surfaceContainer), so the splash and the window
+         behind the first frame match the theme. -->
+    <color name="page_background">@android:color/system_neutral1_50</color>
+</resources>

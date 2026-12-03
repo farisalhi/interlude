@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Composed haptics (Haptics.kt) play through the vibrator directly. -->
+    <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- Only to show the web search button while the phone is online. -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- Lets the app find the phone's text-to-speech engine (Android 11+ package visibility). -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.TTS_SERVICE" />
+        </intent>
+    </queries>
+    <application
+        android:icon="@mipmap/ic_launcher"
+        android:theme="@style/AppTheme"
+        android:label="@string/app_name"
+        android:allowBackup="true"
+        android:fullBackupContent="@xml/backup_rules"
+        android:dataExtractionRules="@xml/data_extraction_rules"
+        android:supportsRtl="true">
+        <activity
+            android:name=".DefinitionActivity"
+            android:screenOrientation="portrait"
+            android:exported="false"
+            android:enableOnBackInvokedCallback="true" />
+        <!-- adjustResize: reading mode (a search page) opens over the list. -->
+        <activity
+            android:name=".WordListActivity"
+            android:screenOrientation="portrait"
+            android:exported="false"
+            android:enableOnBackInvokedCallback="true"
+            android:windowSoftInputMode="adjustResize" />
+        <!-- Define from any app: "Define" in the text-selection menu, and the share
+             sheet for text, open a definition sheet over the app it came from. -->
+        <activity
+            android:name=".DefineTextActivity"
+            android:label="@string/define_action"
+            android:theme="@style/DefineTheme"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:enableOnBackInvokedCallback="true"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.PROCESS_TEXT" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+        </activity>
+        <activity android:name=".MainActivity" android:screenOrientation="portrait" android:exported="true" android:enableOnBackInvokedCallback="true" android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>

@@ -1,0 +1,9 @@
+* text=auto
+
+# Shell scripts keep LF, Windows scripts keep CRLF.
+gradlew text eol=lf
+*.bat text eol=crlf
+
+*.jar binary
+*.zip binary
+*.png binary

@@ -1,0 +1,36 @@
+# macOS
+.DS_Store
+._*
+
+# Gradle / Kotlin
+.gradle/
+.kotlin/
+build/
+local.properties
+
+# Android Studio / IntelliJ
+.idea/
+*.iml
+captures/
+.externalNativeBuild/
+.cxx/
+
+# Signing keys
+*.jks
+*.keystore
+keystore.properties
+
+# Python
+__pycache__/
+*.pyc
+
+# Logs
+*.log
+
+# Local AI-assistant tooling (not part of the app)
+.claude/
+.agents/
+skills-lock.json
+
+# Generated from data/ at build time (tools/build_dictionary.py)
+app/src/main/assets/dictionary.db

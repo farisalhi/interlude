@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Dark twin of BaseAppTheme: the splash screen and window follow the
+         device's dark theme instead of always starting light. -->
+    <style name="BaseAppTheme" parent="android:style/Theme.Material.NoActionBar">
+        <item name="android:fontFamily">sans</item>
+        <item name="android:colorAccent">#AAC7FF</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowActionModeOverlay">true</item>
+        <item name="android:windowBackground">@color/page_background</item>
+        <!-- Also the backdrop the system draws behind activity transitions. -->
+        <item name="android:colorBackground">@color/page_background</item>
+    </style>
+</resources>
