@@ -7,6 +7,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.currentCompositeKeyHash
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -46,6 +47,38 @@ internal class TypewriterState internal constructor(
     val done: Boolean get() = shown >= text.length
 }
 
+/**
+ * The page's record of what has already typed, kept by its activity: it lasts
+ * as long as the page does (and through Android restoring it), however its
+ * items come and go. Keys are a place in the page plus the text typed there.
+ */
+internal class TypewriterMemory(private val handle: androidx.lifecycle.SavedStateHandle) : androidx.lifecycle.ViewModel() {
+    private val typed = handle.get<ArrayList<String>>("typed") ?: arrayListOf()
+
+    fun hasTyped(slot: String) = slot in typed
+
+    fun typed(slot: String) {
+        if (slot in typed) return
+        typed += slot
+        handle["typed"] = typed
+    }
+}
+
+/** The current page's [TypewriterMemory]; null outside an activity (previews). */
+@Composable
+private fun rememberTypewriterMemory(): TypewriterMemory? {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    return remember(context) {
+        var current: android.content.Context? = context
+        while (current is android.content.ContextWrapper && current !is androidx.lifecycle.ViewModelStoreOwner) {
+            current = current.baseContext
+        }
+        (current as? androidx.lifecycle.ViewModelStoreOwner)?.let {
+            androidx.lifecycle.ViewModelProvider(it)[TypewriterMemory::class.java]
+        }
+    }
+}
+
 /** How long [text] takes to type at [millisPerLetter], never longer than [maxMillis]. */
 internal fun typewriterMillis(text: String, millisPerLetter: Int, maxMillis: Int): Int =
     (text.length * millisPerLetter).coerceAtMost(maxMillis)
@@ -64,9 +97,13 @@ internal fun rememberTypewriter(
     delayMillis: Int = 0,
     handsOffCaret: Boolean = false
 ): TypewriterState {
-    // Types once per page: a poster scrolled away and back (its lazy item
-    // recreated) comes back already typed, as saveable state outlives the item.
-    var played by rememberSaveable(text) { mutableStateOf(false) }
+    // Types once per page. What has typed is remembered by the page itself, not
+    // the text's own place on it: a lazy list forgets the saved state of items
+    // scrolled off screen when the page goes to the background, so a poster
+    // scrolled away before opening a word would otherwise type again on return.
+    val memory = rememberTypewriterMemory()
+    val slot = "${currentCompositeKeyHash}:$text"
+    var played by rememberSaveable(text) { mutableStateOf(memory?.hasTyped(slot) == true) }
     val haptics = rememberAppHaptics()
     val state = remember(text) {
         when {
@@ -78,6 +115,7 @@ internal fun rememberTypewriter(
     LaunchedEffect(state) {
         if (played) return@LaunchedEffect
         played = true
+        memory?.typed(slot)
         if (delayMillis > 0) {
             kotlinx.coroutines.delay(delayMillis.toLong())
             state.caret.snapTo(1f)
