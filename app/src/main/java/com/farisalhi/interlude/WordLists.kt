@@ -6,8 +6,6 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.MotionScheme
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.foundation.layout.fillMaxSize
@@ -1058,7 +1056,6 @@ internal fun WordListEditorSheet(
     }
     var closing by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
-    val nameFocus = remember { FocusRequester() }
     // The sheet's own window (it, not the page behind, has the keyboard), asked
     // directly whether the keyboard is showing.
     var sheetView by remember { mutableStateOf<android.view.View?>(null) }
@@ -1145,12 +1142,6 @@ internal fun WordListEditorSheet(
         close()
     }
 
-    // A new list starts in its name field once the sheet has settled, so the
-    // keyboard rises after the sheet instead of racing it.
-    LaunchedEffect(sheetState.currentValue) {
-        if (list == null && sheetState.currentValue == SheetValue.Expanded) nameFocus.requestFocus()
-    }
-
     // The sheet grows with the keyboard as a field takes focus. The Expressive
     // scheme's bouncy spatial spring overshot that and set the whole sheet
     // wobbling; the standard scheme settles it without a bounce.
@@ -1196,8 +1187,7 @@ internal fun WordListEditorSheet(
                     label = "Name",
                     shape = ListItemDefaults.segmentedShapes(index = 0, count = 3).shape,
                     singleLine = true,
-                    imeAction = ImeAction.Next,
-                    modifier = Modifier.focusRequester(nameFocus)
+                    imeAction = ImeAction.Next
                 )
                 // Set under the name in its face: an author, a course, a source.
                 ListField(
