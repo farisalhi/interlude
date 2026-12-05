@@ -44,6 +44,7 @@ import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.automirrored.rounded.ViewList
 import androidx.compose.material.icons.automirrored.rounded.HelpOutline
 import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.FileOpen
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material3.HorizontalFloatingToolbar
@@ -156,6 +157,24 @@ internal fun DictionaryScreen(
 
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         recentWords = recentStore.load()
+    }
+
+    // Import a backup (Backup.kt) from a file the user picks; it merges into Lists.
+    val importContext = androidx.compose.ui.platform.LocalContext.current
+    val importBackup = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            val backup = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { readBackup(importContext, uri) }
+            val message = if (backup == null) {
+                "That file isn't an Interlude backup"
+            } else {
+                importSummaryMessage(collections.importBackup(backup))
+            }
+            snackbarHostState.currentSnackbarData?.dismiss()
+            snackbarHostState.showSnackbar(message)
+        }
     }
 
     // Removing recents always offers Undo, so a stray swipe costs nothing.
@@ -330,7 +349,14 @@ internal fun DictionaryScreen(
                     val fullLine: androidx.compose.foundation.lazy.grid.LazyGridItemSpanScope.() -> androidx.compose.foundation.lazy.grid.GridItemSpan =
                         { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }
                     item(key = "title", span = fullLine) {
-                        PageHeadline("Lists")
+                        PageHeadline("Lists") {
+                            IconButton(onClick = {
+                                // Some file managers don't label .json files, so accept any file.
+                                importBackup.launch(arrayOf("application/json", "text/plain", "application/octet-stream", "*/*"))
+                            }) {
+                                Icon(Icons.Rounded.FileOpen, contentDescription = "Import lists from a backup")
+                            }
+                        }
                     }
                     if (savedWords.isEmpty() && wordLists.isEmpty()) {
                         item(key = "empty", span = fullLine) {
@@ -620,3 +646,20 @@ private fun HomeListsFab(
 }
 
 private enum class MainTab { Home, Lists }
+
+/** "Imported 3 lists and 7 saved words", or why nothing changed. */
+private fun importSummaryMessage(summary: ImportSummary): String {
+    if (summary.changedNothing) return "Everything in that backup is already here"
+    fun count(n: Int, one: String, many: String) = if (n == 1) "1 $one" else "$n $many"
+    val parts = buildList {
+        if (summary.newLists > 0) add(count(summary.newLists, "list", "lists"))
+        if (summary.newSavedWords > 0) add(count(summary.newSavedWords, "saved word", "saved words"))
+    }
+    val added = when (parts.size) {
+        0 -> null
+        1 -> "Imported ${parts[0]}"
+        else -> "Imported ${parts[0]} and ${parts[1]}"
+    }
+    val updated = summary.updatedLists.takeIf { it > 0 }?.let { "added words to ${count(it, "list", "lists")}" }
+    return listOfNotNull(added, updated).joinToString(", ").replaceFirstChar { it.uppercase() }
+}

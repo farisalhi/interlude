@@ -646,6 +646,15 @@ internal class WordCollections(context: Context) {
     fun deleteList(listId: String) {
         lists = wordListsStore.delete(listId)
     }
+
+    /** Merges a backup in (Backup.kt): adds what's missing, removes and reorders nothing. */
+    fun importBackup(backup: BackupContents): ImportSummary {
+        val before = savedWords.size
+        savedWords = savedWordsStore.addAll(backup.savedWords)
+        val (merged, newLists, updatedLists) = wordListsStore.merge(backup.lists)
+        lists = merged
+        return ImportSummary(newLists = newLists, updatedLists = updatedLists, newSavedWords = savedWords.size - before)
+    }
 }
 
 private class SavedWordsStore(context: Context) {
@@ -668,6 +677,16 @@ private class SavedWordsStore(context: Context) {
         val words = load()
         if (word in words) return words
         val updated = words.toMutableList().apply { add(index.coerceIn(0, size), word) }
+        preferences.edit().putString("words", JSONArray(updated).toString()).apply()
+        return updated
+    }
+
+    /** Adds the words not saved yet, after the ones that are. */
+    fun addAll(newWords: List<String>): List<String> {
+        val words = load()
+        val added = newWords.filter { it !in words }.distinct()
+        if (added.isEmpty()) return words
+        val updated = words + added
         preferences.edit().putString("words", JSONArray(updated).toString()).apply()
         return updated
     }
@@ -720,6 +739,39 @@ private class WordListsStore(context: Context) {
             if (word in list.words) list
             else list.copy(words = list.words.toMutableList().apply { add(index.coerceIn(0, size), word) })
         }
+
+    /**
+     * Imported lists join the existing list with the same id, or the same name and
+     * subtitle (a book read again, a backup imported twice), gaining the words it
+     * lacks; the rest are added after the existing lists. Returns the lists, how many
+     * were added, and how many gained words.
+     */
+    fun merge(imported: List<WordList>): Triple<List<WordList>, Int, Int> {
+        val lists = load().toMutableList()
+        var added = 0
+        var updated = 0
+        for (incoming in imported) {
+            val index = lists.indexOfFirst { it.id == incoming.id && incoming.id.isNotEmpty() }
+                .takeIf { it >= 0 }
+                ?: lists.indexOfFirst {
+                    it.name.equals(incoming.name, ignoreCase = true) && it.subtitle.equals(incoming.subtitle, ignoreCase = true)
+                }
+            if (index >= 0) {
+                val existing = lists[index]
+                val newWords = incoming.words.filter { it !in existing.words }
+                if (newWords.isNotEmpty()) {
+                    lists[index] = existing.copy(words = existing.words + newWords)
+                    updated++
+                }
+            } else {
+                val idTaken = incoming.id.isEmpty() || incoming.id == SavedWordsListId || lists.any { it.id == incoming.id }
+                lists += incoming.copy(id = if (idTaken) UUID.randomUUID().toString() else incoming.id)
+                added++
+            }
+        }
+        val result = if (added == 0 && updated == 0) lists else save(lists)
+        return Triple(result, added, updated)
+    }
 
     private fun updateList(listId: String, update: (WordList) -> WordList): List<WordList> {
         val lists = load()

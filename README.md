@@ -29,6 +29,8 @@ Interlude takes its colours from your wallpaper (Material You). These screenshot
   to Interlude, to see its meaning in a sheet over the app you're in.
 - **Saved words and lists:** keep a list for each book you're reading, with its
   title and author, and give every list its own colour theme.
+- **Import lists** from a backup file (the import button on the Lists page). Importing
+  only adds: it merges into lists you already have and never removes anything.
 - **Reading mode** for looking up words one after another while you read.
 
 The only network use is an optional button that opens a web search for a word in
