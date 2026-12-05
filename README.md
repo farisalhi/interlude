@@ -4,7 +4,18 @@ A calm, fully offline English dictionary for Android, built with Jetpack Compose
 and Material 3 Expressive. No account, no ads, no tracking, and no network needed
 to look a word up.
 
-<!-- Screenshots: add a few phone screenshots here, e.g. docs/screenshots/home.png -->
+## Screenshots
+
+| Home | A definition | Search | Lists | A book's word list | Define from any app |
+|---|---|---|---|---|---|
+| <img src="docs/screenshots/light/home.png" alt="Home (light theme)" width="140"> | <img src="docs/screenshots/light/definition.png" alt="A definition (light theme)" width="140"> | <img src="docs/screenshots/light/search.png" alt="Search (light theme)" width="140"> | <img src="docs/screenshots/light/lists.png" alt="Lists (light theme)" width="140"> | <img src="docs/screenshots/light/book-list.png" alt="A book's word list (light theme)" width="140"> | <img src="docs/screenshots/light/define-anywhere.png" alt="Define from any app (light theme)" width="140"> |
+| <img src="docs/screenshots/dark/home.png" alt="Home (dark theme)" width="140"> | <img src="docs/screenshots/dark/definition.png" alt="A definition (dark theme)" width="140"> | <img src="docs/screenshots/dark/search.png" alt="Search (dark theme)" width="140"> | <img src="docs/screenshots/dark/lists.png" alt="Lists (dark theme)" width="140"> | <img src="docs/screenshots/dark/book-list.png" alt="A book's word list (dark theme)" width="140"> | <img src="docs/screenshots/dark/define-anywhere.png" alt="Define from any app (dark theme)" width="140"> |
+
+On unfolded foldables and tablets, a word opens beside your search and lists:
+
+<img src="docs/screenshots/light/foldable.png" alt="Two panes on an unfolded foldable (light theme)" width="420"> <img src="docs/screenshots/dark/foldable.png" alt="Two panes on an unfolded foldable (dark theme)" width="420">
+
+Interlude takes its colours from your wallpaper (Material You). These screenshots use Android's Vibrant style with a blue seed colour.
 
 ## Features
 
@@ -16,7 +27,8 @@ to look a word up.
   press Back to jump along the trail of words you followed.
 - **Define from any app:** select text anywhere and choose *Define*, or share text
   to Interlude, to see its meaning in a sheet over the app you're in.
-- **Saved words and lists**, each list with its own colour theme.
+- **Saved words and lists:** keep a list for each book you're reading, with its
+  title and author, and give every list its own colour theme.
 - **Reading mode** for looking up words one after another while you read.
 
 The only network use is an optional button that opens a web search for a word in
