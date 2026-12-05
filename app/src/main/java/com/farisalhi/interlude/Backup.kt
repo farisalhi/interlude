@@ -4,6 +4,13 @@ import android.content.Context
 import android.net.Uri
 import org.json.JSONArray
 import org.json.JSONObject
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.rounded.FileOpen
+import androidx.compose.material.icons.rounded.SaveAlt
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
 
 /*
  * Backups: saved words and lists in one JSON file, so they can move between
@@ -47,6 +54,41 @@ internal fun readBackup(context: Context, uri: Uri): BackupContents? = runCatchi
     parseBackup(bytes.toString(Charsets.UTF_8))
 }.getOrNull()
 
+/** A backup of [savedWords] and [lists], as the JSON [parseBackup] reads. */
+internal fun backupJson(savedWords: List<String>, lists: List<WordList>): String {
+    val root = JSONObject()
+        .put("format", BackupFormat)
+        .put("version", BackupVersion)
+        .put("savedWords", JSONArray(savedWords))
+        .put("lists", JSONArray().apply {
+            for (list in lists) {
+                put(JSONObject()
+                    .put("id", list.id)
+                    .put("name", list.name)
+                    .put("subtitle", list.subtitle)
+                    .put("description", list.description)
+                    .put("words", JSONArray(list.words))
+                    .apply {
+                        list.theme?.let { put("theme", it) }
+                        list.font?.let { put("font", it) }
+                    })
+            }
+        })
+    return root.toString(2)
+}
+
+/** Writes a backup to a file the user chose; false if it couldn't be written. */
+internal fun writeBackup(context: Context, uri: Uri, savedWords: List<String>, lists: List<WordList>): Boolean = runCatching {
+    // "wt" truncates, so saving over an older, longer backup leaves no trailing bytes.
+    context.contentResolver.openOutputStream(uri, "wt")?.use { output ->
+        output.write(backupJson(savedWords, lists).toByteArray(Charsets.UTF_8))
+    } != null
+}.getOrDefault(false)
+
+/** The file name the save dialog suggests: interlude-backup-2026-12-05.json. */
+internal fun backupFileName(): String =
+    "interlude-backup-${java.time.LocalDate.now()}.json"
+
 internal fun parseBackup(text: String): BackupContents? {
     val root = runCatching { JSONObject(text) }.getOrNull() ?: return null
     if (root.optString("format") != BackupFormat) return null
@@ -85,4 +127,51 @@ private fun java.io.InputStream.readNBytesCompat(limit: Int): ByteArray {
         output.write(chunk, 0, read)
     }
     return output.toByteArray()
+}
+
+/**
+ * Lists' backup sheet, opened from the cog on the Lists page: Export and Import as
+ * a short list, each with an icon and a line on what it does.
+ */
+@androidx.compose.runtime.Composable
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class, androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
+internal fun BackupSheet(onDismiss: () -> Unit, onExport: () -> Unit, onImport: () -> Unit) {
+    androidx.compose.material3.ModalBottomSheet(onDismissRequest = onDismiss) {
+        androidx.compose.foundation.layout.Column(
+            androidx.compose.ui.Modifier.fillMaxWidth()
+                .padding(start = 16.dp, end = 16.dp, bottom = 32.dp),
+            verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(androidx.compose.material3.ListItemDefaults.SegmentedGap)
+        ) {
+            androidx.compose.material3.Text(
+                "Backup",
+                style = androidx.compose.material3.MaterialTheme.typography.headlineSmall,
+                modifier = androidx.compose.ui.Modifier.padding(start = 8.dp, bottom = 16.dp)
+                    .semantics { heading() }
+            )
+            val rows = listOf(
+                Triple(androidx.compose.material.icons.Icons.Rounded.SaveAlt, "Export backup", "Save your lists and saved words to a file") to onExport,
+                Triple(androidx.compose.material.icons.Icons.Rounded.FileOpen, "Import backup", "Add lists and saved words from a backup file. Nothing is removed.") to onImport
+            )
+            rows.forEachIndexed { index, (row, onClick) ->
+                val (icon, title, description) = row
+                androidx.compose.material3.SegmentedListItem(
+                    onClick = onClick,
+                    shapes = androidx.compose.material3.ListItemDefaults.segmentedShapes(index = index, count = rows.size),
+                    colors = androidx.compose.material3.ListItemDefaults.segmentedColors(containerColor = DictionarySurfaces.card),
+                    leadingContent = {
+                        androidx.compose.material3.Icon(icon, contentDescription = null, tint = androidx.compose.material3.MaterialTheme.colorScheme.primary)
+                    },
+                    supportingContent = {
+                        androidx.compose.material3.Text(
+                            description,
+                            style = androidx.compose.material3.MaterialTheme.typography.bodyMedium,
+                            color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    },
+                    content = { androidx.compose.material3.Text(title, style = androidx.compose.material3.MaterialTheme.typography.titleMedium) },
+                    modifier = androidx.compose.ui.Modifier.fillMaxWidth()
+                )
+            }
+        }
+    }
 }

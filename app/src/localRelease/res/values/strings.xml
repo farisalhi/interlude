@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Test builds (app id ...interlude.debug) are named apart from the real app, on the
+     home screen and in the text-selection menu, since both can be installed. -->
+<resources>
+    <string name="app_name">Interlude Debug</string>
+    <string name="define_action">Define (Debug)</string>
+</resources>

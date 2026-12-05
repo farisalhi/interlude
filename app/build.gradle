@@ -108,11 +108,20 @@ android {
                 signingConfig signingConfigs.upload
             }
         }
-        // Optimized on-device testing with the existing local debug certificate, so
-        // installation updates the same app and preserves its data.
+        // Test builds get their own app id, so they install next to the real app
+        // (signed with the release key) with separate data, as "Interlude Debug".
+        // debug and localRelease share the id and the debug key, so either updates
+        // the other.
+        debug {
+            applicationIdSuffix '.debug'
+            versionNameSuffix '-debug'
+        }
+        // Optimized (minified) on-device testing, signed with the local debug key.
         localRelease {
             initWith release
             signingConfig signingConfigs.debug
+            applicationIdSuffix '.debug'
+            versionNameSuffix '-debug'
             matchingFallbacks = ['release']
         }
     }

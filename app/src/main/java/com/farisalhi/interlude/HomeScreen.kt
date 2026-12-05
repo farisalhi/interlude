@@ -44,7 +44,7 @@ import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.automirrored.rounded.ViewList
 import androidx.compose.material.icons.automirrored.rounded.HelpOutline
 import androidx.compose.material.icons.rounded.Home
-import androidx.compose.material.icons.rounded.FileOpen
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material3.HorizontalFloatingToolbar
@@ -159,8 +159,25 @@ internal fun DictionaryScreen(
         recentWords = recentStore.load()
     }
 
-    // Import a backup (Backup.kt) from a file the user picks; it merges into Lists.
+    // Backups (Backup.kt), from the sheet behind the cog on Lists: export to a file
+    // the user names, or import one they pick, which merges into Lists.
+    var showBackup by rememberSaveable { mutableStateOf(false) }
     val importContext = androidx.compose.ui.platform.LocalContext.current
+    val exportBackup = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        val savedSnapshot = collections.savedWords
+        val listsSnapshot = collections.lists
+        scope.launch {
+            val written = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                writeBackup(importContext, uri, savedSnapshot, listsSnapshot)
+            }
+            val message = if (written) exportSummaryMessage(listsSnapshot.size, savedSnapshot.size) else "Couldn't save the backup"
+            snackbarHostState.currentSnackbarData?.dismiss()
+            snackbarHostState.showSnackbar(message)
+        }
+    }
     val importBackup = androidx.activity.compose.rememberLauncherForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.OpenDocument()
     ) { uri ->
@@ -350,11 +367,8 @@ internal fun DictionaryScreen(
                         { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }
                     item(key = "title", span = fullLine) {
                         PageHeadline("Lists") {
-                            IconButton(onClick = {
-                                // Some file managers don't label .json files, so accept any file.
-                                importBackup.launch(arrayOf("application/json", "text/plain", "application/octet-stream", "*/*"))
-                            }) {
-                                Icon(Icons.Rounded.FileOpen, contentDescription = "Import lists from a backup")
+                            IconButton(onClick = { showBackup = true }) {
+                                Icon(Icons.Rounded.Settings, contentDescription = "Backup")
                             }
                         }
                     }
@@ -559,6 +573,20 @@ internal fun DictionaryScreen(
     if (showLicenses) {
         LicenseBottomSheet(onDismiss = { showLicenses = false })
     }
+    if (showBackup) {
+        BackupSheet(
+            onDismiss = { showBackup = false },
+            onExport = {
+                showBackup = false
+                exportBackup.launch(backupFileName())
+            },
+            onImport = {
+                showBackup = false
+                // Some file managers don't label .json files, so accept any file.
+                importBackup.launch(arrayOf("application/json", "text/plain", "application/octet-stream", "*/*"))
+            }
+        )
+    }
 
     if (showCreateList) {
         WordListEditorSheet(onDismiss = { showCreateList = false }) { name, subtitle, description, font, theme ->
@@ -662,4 +690,10 @@ private fun importSummaryMessage(summary: ImportSummary): String {
     }
     val updated = summary.updatedLists.takeIf { it > 0 }?.let { "added words to ${count(it, "list", "lists")}" }
     return listOfNotNull(added, updated).joinToString(", ").replaceFirstChar { it.uppercase() }
+}
+
+/** "Backed up 5 lists and 7 saved words". */
+private fun exportSummaryMessage(lists: Int, savedWords: Int): String {
+    fun count(n: Int, one: String, many: String) = if (n == 1) "1 $one" else "$n $many"
+    return "Backed up ${count(lists, "list", "lists")} and ${count(savedWords, "saved word", "saved words")}"
 }

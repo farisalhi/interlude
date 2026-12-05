@@ -29,8 +29,9 @@ Interlude takes its colours from your wallpaper (Material You). These screenshot
   to Interlude, to see its meaning in a sheet over the app you're in.
 - **Saved words and lists:** keep a list for each book you're reading, with its
   title and author, and give every list its own colour theme.
-- **Import lists** from a backup file (the import button on the Lists page). Importing
-  only adds: it merges into lists you already have and never removes anything.
+- **Back up and restore:** the cog on the Lists page exports your lists and saved
+  words to a file, and imports them on another install or phone. Importing only
+  adds: it merges into lists you already have and never removes anything.
 - **Reading mode** for looking up words one after another while you read.
 
 The only network use is an optional button that opens a web search for a word in
@@ -63,6 +64,11 @@ Requirements:
 ```bash
 ./gradlew assembleDebug
 ```
+
+Debug builds install as **Interlude Debug** (`com.farisalhi.interlude.debug`), next to
+the released app and with their own data, so you can test without touching your
+real lists. `./gradlew installLocalRelease` installs a minified build of the same
+test app.
 
 The dictionary database (`dictionary.db`, about 65 MB) isn't stored in the
 repository. The `buildDictionary` Gradle task builds it from the source data in
