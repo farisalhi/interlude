@@ -378,8 +378,8 @@ internal fun ThesaurusCard(
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
-                        if (sense.synonyms.isNotEmpty()) RelatedWords("Similar", sense.synonyms, onWordTap)
-                        if (sense.antonyms.isNotEmpty()) RelatedWords("Opposite", sense.antonyms, onWordTap)
+                        if (sense.synonyms.isNotEmpty()) RelatedWords("Synonyms", sense.synonyms, onWordTap)
+                        if (sense.antonyms.isNotEmpty()) RelatedWords("Antonyms", sense.antonyms, onWordTap)
                     }
                     lastPart = sense.part
                 }
@@ -402,7 +402,7 @@ internal fun ThesaurusRow(result: ThesaurusEntry, index: Int, count: Int, onClic
         content = { Text(result.entry.word, style = MaterialTheme.typography.titleMedium) },
         supportingContent = {
             Text(
-                result.preview.ifEmpty { "Opposite: " + result.senses.flatMap { it.antonyms }.distinct().joinToString(", ") },
+                result.preview.ifEmpty { "Antonyms: " + result.senses.flatMap { it.antonyms }.distinct().joinToString(", ") },
                 style = MaterialTheme.typography.bodyLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,

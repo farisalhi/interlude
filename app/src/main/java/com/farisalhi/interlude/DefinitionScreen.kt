@@ -400,8 +400,8 @@ private fun DefinitionListItem(
                     modifier = Modifier.padding(top = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    if (synonyms.isNotEmpty()) RelatedWords("Similar", synonyms, onWordTap)
-                    if (antonyms.isNotEmpty()) RelatedWords("Opposite", antonyms, onWordTap)
+                    if (synonyms.isNotEmpty()) RelatedWords("Synonyms", synonyms, onWordTap)
+                    if (antonyms.isNotEmpty()) RelatedWords("Antonyms", antonyms, onWordTap)
                 }
             }
           }

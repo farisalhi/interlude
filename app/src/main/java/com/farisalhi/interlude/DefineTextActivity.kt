@@ -203,7 +203,7 @@ private fun DefineFoundContent(entry: Entry, onOpen: () -> Unit, onOpenWord: (St
                 val synonyms = section.synonyms.getOrNull(index).orEmpty()
                 if (synonyms.isNotEmpty()) {
                     Spacer(Modifier.height(4.dp))
-                    RelatedWords("Similar", synonyms.take(4), onOpenWord)
+                    RelatedWords("Synonyms", synonyms.take(4), onOpenWord)
                 }
             }
         }

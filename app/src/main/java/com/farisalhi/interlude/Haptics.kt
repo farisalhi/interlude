@@ -102,6 +102,22 @@ internal class AppHaptics(context: Context, private val view: View) {
         }
     }
 
+    /**
+     * One key of the typewriter: the lightest tick there is, felt rather than
+     * heard. Phones without composition primitives stay still, since their
+     * nearest effect is a full click and a word's worth of them would rattle.
+     */
+    fun keystroke() {
+        if (!composable || Build.VERSION.SDK_INT < 31) return
+        val effect = VibrationEffect.startComposition()
+            .addPrimitive(VibrationEffect.Composition.PRIMITIVE_LOW_TICK, 0.5f).compose()
+        if (Build.VERSION.SDK_INT >= 33) {
+            vibrator?.vibrate(effect, VibrationAttributes.createForUsage(VibrationAttributes.USAGE_TOUCH))
+        } else {
+            vibrator?.vibrate(effect)
+        }
+    }
+
     @androidx.annotation.RequiresApi(31)
     private fun compose(haptic: Haptic): VibrationEffect {
         val c = VibrationEffect.startComposition()

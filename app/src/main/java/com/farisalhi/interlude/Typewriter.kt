@@ -67,6 +67,7 @@ internal fun rememberTypewriter(
     // Types once per page: a poster scrolled away and back (its lazy item
     // recreated) comes back already typed, as saveable state outlives the item.
     var played by rememberSaveable(text) { mutableStateOf(false) }
+    val haptics = rememberAppHaptics()
     val state = remember(text) {
         when {
             played -> TypewriterState(text, Animatable(text.length.toFloat()), Animatable(0f))
@@ -81,10 +82,25 @@ internal fun rememberTypewriter(
             kotlinx.coroutines.delay(delayMillis.toLong())
             state.caret.snapTo(1f)
         }
+        // A soft keystroke as each letter lands, spaced out so fast typing
+        // reads as a patter rather than a buzz.
+        var lastShown = 0
+        var lastKeystroke = 0L
         state.typed.animateTo(
             text.length.toFloat(),
             tween(typewriterMillis(text, millisPerLetter, maxMillis), easing = LinearEasing)
-        )
+        ) {
+            val shown = value.toInt().coerceIn(0, text.length)
+            if (shown > lastShown) {
+                val letter = text[shown - 1]
+                lastShown = shown
+                val now = android.os.SystemClock.uptimeMillis()
+                if (!letter.isWhitespace() && now - lastKeystroke >= TypewriterDefaults.MinMillisBetweenKeystrokes) {
+                    lastKeystroke = now
+                    haptics.keystroke()
+                }
+            }
+        }
         if (handsOffCaret) {
             state.caret.snapTo(0f)
         } else {
@@ -175,6 +191,8 @@ internal object TypewriterDefaults {
     const val SubtitleMaxMillis = 420
     const val CaretHoldMillis = 140
     const val CaretFadeMillis = 160
+    /** Keystroke haptics come no closer together than this, however fast the typing. */
+    const val MinMillisBetweenKeystrokes = 45L
     val CaretWidth = 4.dp
     val CaretGap = 3.dp
 

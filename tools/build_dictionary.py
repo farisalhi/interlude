@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Convert Open English Wordnet JSON exports into the app's compact SQLite database."""
 import json
+import re
 import sqlite3
 import sys
 from pathlib import Path
@@ -44,6 +45,41 @@ def add_unique(target, values, limit):
         if value and value not in target:
             target.append(value)
 
+
+# Examples come from a meaning's synset, which several words share, so many are
+# written for one of the others ("I am not minded to answer" under "disposed").
+# Only those that use the headword itself, or one of its inflections, are kept.
+SUFFIXES = r"(?:s|es|d|ed|ing|er|ers|est|'s|\u2019s)?"
+VOWELS = "aeiou"
+
+
+def word_pattern(part):
+    part = part.lower()
+    stem = re.escape(part)
+    alternatives = [stem + SUFFIXES]
+    if len(part) >= 3 and part.endswith("e"):
+        alternatives.append(re.escape(part[:-1]) + "(?:ing|ed|er|ers|est)")
+    if len(part) >= 3 and part.endswith("y") and part[-2] not in VOWELS:
+        alternatives.append(re.escape(part[:-1]) + "(?:ies|ied|ier|iest)")
+    if len(part) >= 2 and part[-1] not in VOWELS + "wxy" and part[-1].isalpha():
+        # A doubled final consonant: run, running; stop, stopped.
+        alternatives.append(stem + re.escape(part[-1]) + "(?:ed|ing|er|ers|est)")
+    if part.endswith("c"):
+        alternatives.append(stem + "k(?:ed|ing|er|ers)")
+    return "(?:" + "|".join(alternatives) + ")"
+
+
+def usage_matcher(word, forms):
+    """A regex that finds [word], inflected, or one of its irregular [forms], in a sentence."""
+    parts = [p for p in re.split(r"[\s\-]+", word) if p]
+    if not parts:
+        return None
+    # A phrase may be split by a few words: "put it off" for "put off".
+    gap = r"(?:[\s\-]+|\W+(?:[\w'\u2019]+\W+){1,3})"
+    patterns = [gap.join(word_pattern(p) for p in parts)]
+    patterns += [re.escape(form.replace("_", " ").lower()) for form in forms if isinstance(form, str) and form.strip()]
+    return re.compile(r"(?<![\w])(?:" + "|".join(patterns) + r")(?![\w])", re.IGNORECASE)
+
 rows = {}
 for path in sorted(src.glob("entries-*.json")):
     data = json.loads(path.read_text(encoding="utf-8"))
@@ -80,11 +116,12 @@ for path in sorted(src.glob("entries-*.json")):
                     pronunciations.append(pronunciation_text)
             if definitions:
                 key = word.lower()
+                uses_word = usage_matcher(word, entry.get("form", []))
                 example_texts = []
                 for example in examples:
                     if not isinstance(example, str):
                         example = example.get("text", "") if isinstance(example, dict) else str(example)
-                    if example and example not in example_texts:
+                    if example and example not in example_texts and uses_word.search(example):
                         example_texts.append(example)
                 record = rows.setdefault(key, {"word": word, "parts": [], "definitions": [], "examples": [], "pronunciations": [], "sections": {}})
                 section_pos = "a" if pos == "s" else pos
@@ -149,7 +186,7 @@ db.execute("CREATE TABLE entries (word TEXT NOT NULL, word_lc TEXT NOT NULL, par
 db.executemany("INSERT INTO entries(word, word_lc, part, definition, example, pronunciation, sections, pronunciation_guide) VALUES (?, ?, ?, ?, ?, ?, ?, ?)", rows.values())
 db.execute("CREATE INDEX entries_word_lc ON entries(word_lc)")
 db.execute("CREATE INDEX entries_word ON entries(word)")
-db.execute("PRAGMA user_version=6")
+db.execute("PRAGMA user_version=7")
 db.commit()
 db.close()
 print(f"Wrote {len(rows):,} entries to {out} ({out.stat().st_size:,} bytes)")

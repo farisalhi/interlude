@@ -41,7 +41,7 @@ internal class RecentSearchStore(context: Context) {
 
 internal class DictionaryRepository(private val context: Context) {
     private var database: SQLiteDatabase? = null
-    private val databaseVersion = 6
+    private val databaseVersion = 7
 
     private suspend fun open(): SQLiteDatabase = withContext(Dispatchers.IO) {
         database ?: run {
