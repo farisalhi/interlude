@@ -110,7 +110,7 @@ internal class AppHaptics(context: Context, private val view: View) {
     fun keystroke() {
         if (!composable || Build.VERSION.SDK_INT < 31) return
         val effect = VibrationEffect.startComposition()
-            .addPrimitive(VibrationEffect.Composition.PRIMITIVE_LOW_TICK, 0.5f).compose()
+            .addPrimitive(VibrationEffect.Composition.PRIMITIVE_LOW_TICK, 1.0f).compose()
         if (Build.VERSION.SDK_INT >= 33) {
             vibrator?.vibrate(effect, VibrationAttributes.createForUsage(VibrationAttributes.USAGE_TOUCH))
         } else {
