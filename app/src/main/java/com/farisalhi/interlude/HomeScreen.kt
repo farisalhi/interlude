@@ -13,6 +13,7 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.animation.core.updateTransition
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -523,10 +524,7 @@ internal fun DictionaryScreen(
                                 checkedContentColor = toolbarTones.onSelected
                             )
                         ) {
-                            Icon(
-                                if (tab == MainTab.Home) Icons.Rounded.Home else Icons.Rounded.Folder,
-                                contentDescription = null
-                            )
+                            TabIcon(tab, selected)
                             val labelStyle = LocalTextStyle.current
                             val labelWidthPx = MainTab.entries.maxOf {
                                 textMeasurer.measure(it.name, style = labelStyle, maxLines = 1).size.width
@@ -633,6 +631,45 @@ internal fun DictionaryScreen(
     }
 
 }
+
+/**
+ * A toolbar tab's icon, which gives a small springy pop as its tab is selected:
+ * the house hops up, the folder tips back like its lid opening. Not on first
+ * show, only when the tab changes.
+ */
+@Composable
+private fun TabIcon(tab: MainTab, selected: Boolean) {
+    val pop = remember { Animatable(0f) }
+    var shown by remember { mutableStateOf(false) }
+    LaunchedEffect(selected) {
+        if (shown && selected) {
+            // A kick from rest: the spring overshoots once and settles back.
+            pop.animateTo(0f, spring(dampingRatio = 0.42f, stiffness = 420f), initialVelocity = TabPopKick)
+        }
+        shown = true
+    }
+    Icon(
+        if (tab == MainTab.Home) Icons.Rounded.Home else Icons.Rounded.Folder,
+        contentDescription = null,
+        modifier = Modifier.graphicsLayer {
+            val p = pop.value
+            val scale = 1f + 0.14f * p
+            scaleX = scale
+            scaleY = scale
+            if (tab == MainTab.Home) {
+                translationY = -4.dp.toPx() * p
+            } else {
+                // Pivot at the folder's back corner, where the lid hinges.
+                transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.15f, 0.85f)
+                rotationZ = -12f * p
+            }
+        }
+    )
+}
+
+// Initial velocity of a tab icon's pop; sets how far it goes (about its full
+// hop or tilt) before the spring brings it back.
+private const val TabPopKick = 26f
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
