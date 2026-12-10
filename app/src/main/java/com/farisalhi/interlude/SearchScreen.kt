@@ -21,6 +21,11 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.Alignment
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.padding
@@ -362,11 +367,18 @@ internal fun SearchScreen(
         } else Modifier)) {
         // Keep the Search surface edge-to-edge beneath the transparent gesture bar.
         Box(Modifier.fillMaxSize().background(searchPageColor))
-        // 56dp search bar with 8dp above and below it, then an 8dp gap before results.
-        // Then the 40dp Dictionary/Thesaurus toggle and 8dp below it.
-        val headerContentHeight = SearchBarHeight + 8.dp * 3
-        // Thesaurus tab: + SearchModeToggleHeight + 8.dp for the toggle.
+        // The search bar is docked at the bottom, within thumb reach, and rides on
+        // top of the keyboard: an 8dp gap above it for the scrim to fade in, then
+        // the 56dp bar with 8dp above and below it.
+        val footerContentHeight = SearchBarHeight + 8.dp * 3
         val statusBarPadding = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+        // The list is padded for the keyboard itself, so from its bottom edge the bar
+        // only adds whatever of the gesture bar the keyboard is not already covering.
+        val footerInsets = WindowInsets.ime.union(WindowInsets.navigationBars)
+        val footerInset = footerInsets.asPaddingValues().calculateBottomPadding() -
+            WindowInsets.ime.asPaddingValues().calculateBottomPadding()
+        val footerHeight = footerContentHeight + footerInset.coerceAtLeast(0.dp)
+        var listHeight by remember { mutableStateOf(0.dp) }
         LazyColumn(
             state = listState,
             modifier = Modifier.fillMaxSize()
@@ -376,14 +388,16 @@ internal fun SearchScreen(
                     alpha = hopAlpha.value
                 }
                 .imePadding()
-                .then(if (progressiveBlurSupported) Modifier.progressiveHeaderBlur {
-                    statusBarPadding + headerContentHeight
-                } else Modifier),
+                .onSizeChanged { listHeight = with(density) { it.height.toDp() } }
+                .then(if (progressiveBlurSupported) Modifier.progressiveFooterBlur(
+                    height = { listHeight },
+                    footerHeight = { footerHeight }
+                ) else Modifier),
             contentPadding = PaddingValues(
                 start = contentInset,
                 end = contentInset,
-                top = statusBarPadding + headerContentHeight + 8.dp,
-                bottom = 8.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+                top = statusBarPadding + 8.dp,
+                bottom = footerHeight + 8.dp
             ),
             verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)
         ) {
@@ -459,17 +473,24 @@ internal fun SearchScreen(
                 }
             }
         }
+        // Keeps the status bar legible over results scrolling up beneath it.
+        Spacer(
+            Modifier.fillMaxWidth().height(statusBarPadding).align(Alignment.TopCenter)
+                .then(if (progressiveBlurSupported) Modifier.headerScrimBehind(searchPageColor)
+                else Modifier.background(searchPageColor))
+        )
         Column(
-            modifier = Modifier.fillMaxWidth().then(
-                // Drawn from the screen's top edge so the treatment continues
-                // behind the status bar without a seam.
-                if (progressiveBlurSupported) Modifier.headerScrimBehind(searchPageColor)
+            modifier = Modifier.fillMaxWidth().align(Alignment.BottomCenter).then(
+                // Drawn down to the screen's bottom edge so the treatment continues
+                // behind the gesture bar (or keyboard) without a seam.
+                if (progressiveBlurSupported) Modifier.footerScrimBehind(searchPageColor)
                 else Modifier.background(searchPageColor)
             )
         ) {
-            // M3 full-screen search view: the search bar is the header, with Back as
-            // its leading icon, rather than a titled app bar above a separate field.
-            Column(Modifier.statusBarsPadding()) {
+            // M3 full-screen search view, docked at the bottom: the search bar carries
+            // Back as its leading icon, and sits on top of the keyboard when it is up.
+            Column(Modifier.windowInsetsPadding(footerInsets)) {
+                Spacer(Modifier.height(8.dp))
                 TextField(
                     value = query,
                     onValueChange = ::editQuery,
@@ -518,7 +539,6 @@ internal fun SearchScreen(
                 //     onSelect = ::switchMode,
                 //     modifier = Modifier.padding(horizontal = contentInset).padding(bottom = 8.dp)
                 // )
-                Spacer(Modifier.height(8.dp))
             }
         }
         }

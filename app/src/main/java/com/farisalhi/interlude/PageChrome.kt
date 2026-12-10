@@ -184,6 +184,41 @@ internal fun Modifier.progressiveHeaderBlur(headerBottom: () -> Dp): Modifier = 
     )
 }
 
+/**
+ * [progressiveHeaderBlur] flipped for a bar docked at the bottom: content blurs
+ * as it slides beneath a footer whose top edge is [footerHeight] above the
+ * bottom of this element, which is [height] tall.
+ */
+internal fun Modifier.progressiveFooterBlur(height: () -> Dp, footerHeight: () -> Dp): Modifier = blur {
+    val edge = footerHeight()
+    val total = height()
+    if (edge <= 0.dp || total <= 0.dp) {
+        blurRadiusSpec = BlurRadiusSpec.uniform(0.dp)
+        return@blur
+    }
+    val rampStart = headerRampStart(edge.value, HeaderBlurRamp.value)
+    val ramp = HeaderRampSteps.map { t ->
+        BlurStop(fraction = rampStart + (1f - rampStart) * t, radius = HeaderBlurMaxRadius * headerRampStrength(t))
+    }
+    blurRadiusSpec = BlurRadiusSpec.linearGradient(
+        start = DpOffset(0.dp, total),
+        end = DpOffset(0.dp, total - edge),
+        stops = if (rampStart > 0f) listOf(BlurStop(fraction = 0f, radius = HeaderBlurMaxRadius)) + ramp else ramp
+    )
+}
+
+/** [headerScrimBehind] flipped: strongest at this element's bottom, fading out at its top. */
+internal fun Modifier.footerScrimBehind(color: Color): Modifier = drawBehind {
+    val ramp = HeaderBlurRamp.toPx()
+    val edge = size.height
+    val rampStart = headerRampStart(edge, ramp)
+    val stops = HeaderRampSteps.map { t ->
+        (rampStart + (1f - rampStart) * t) to color.copy(alpha = HeaderScrimMaxAlpha * headerRampStrength(t))
+    }
+    val all = if (rampStart > 0f) listOf(0f to color.copy(alpha = HeaderScrimMaxAlpha)) + stops else stops
+    drawRect(brush = Brush.verticalGradient(*all.toTypedArray(), startY = edge, endY = 0f))
+}
+
 /** The scrim over a header, following the blur's ramp down to its bottom edge. */
 private fun headerScrim(color: Color, headerBottom: Float, ramp: Float): Brush {
     val rampStart = headerRampStart(headerBottom, ramp)
