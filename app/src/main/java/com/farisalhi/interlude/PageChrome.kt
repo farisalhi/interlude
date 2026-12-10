@@ -146,92 +146,85 @@ internal fun contentHorizontalInset(): Dp {
     return maxOf(16.dp, (width - ContentMaxWidth) / 2)
 }
 
-// Every header's progressive blur and scrim: Home, Lists, search, definitions
-// and word lists. Content stays sharp until it reaches the header's bottom edge,
-// then blurs as it slides beneath, easing up to full strength 32dp in. Enough to
-// read as frosted glass under the header without smearing anything that has
-// not reached it yet.
-private val HeaderBlurRamp = 64.dp // how quickly the blur builds.
+// The one "blur and fade as content passes under a bar" treatment, used by
+// every bar that content scrolls beneath: the status bar on Home and Lists,
+// the status bar and docked search bar on Search, and the app bar on
+// definitions and word lists. Content stays sharp until it reaches a bar's
+// inner edge, then blurs and is tinted toward the page colour as it slides
+// beneath, easing up to full strength over UnderBarRamp (or the whole bar, if
+// the bar is shorter than that). Change it here and it changes everywhere.
+private val UnderBarRamp = 64.dp // how quickly blur and tint build.
 
-private val HeaderBlurMaxRadius = 16.dp // how strong it gets.
+private val UnderBarMaxBlur = 16.dp // how strong the blur gets.
 
-private const val HeaderScrimMaxAlpha = 0.85f // how strong the tint gets.
+private const val UnderBarMaxTint = 0.85f // how strong the tint gets.
 
-private val HeaderRampSteps = listOf(0f, 0.25f, 0.5f, 0.75f, 1f)
+private val UnderBarRampSteps = listOf(0f, 0.25f, 0.5f, 0.75f, 1f)
 
-/** Smoothstep falloff across the ramp: 1 at its top, 0 at the header's edge. */
-private fun headerRampStrength(t: Float) = 1f - t * t * (3f - 2f * t)
+/** Smoothstep falloff across the ramp: 1 at the screen edge's end, 0 at the bar's inner edge. */
+private fun underBarStrength(t: Float) = 1f - t * t * (3f - 2f * t)
 
-/** Where the ramp begins, as a fraction of the distance down to the header's edge. */
-private fun headerRampStart(edge: Float, ramp: Float) =
-    if (edge <= 0f) 0f else ((edge - ramp) / edge).coerceIn(0f, 1f)
-
-/** Blurs content beneath a header whose bottom edge is [headerBottom] from the top. */
-internal fun Modifier.progressiveHeaderBlur(headerBottom: () -> Dp): Modifier = blur {
-    val edge = headerBottom()
-    if (edge <= 0.dp) {
-        blurRadiusSpec = BlurRadiusSpec.uniform(0.dp)
-        return@blur
-    }
-    val rampStart = headerRampStart(edge.value, HeaderBlurRamp.value)
-    val ramp = HeaderRampSteps.map { t ->
-        BlurStop(fraction = rampStart + (1f - rampStart) * t, radius = HeaderBlurMaxRadius * headerRampStrength(t))
-    }
-    blurRadiusSpec = BlurRadiusSpec.linearGradient(
-        start = DpOffset.Zero,
-        end = DpOffset(0.dp, edge),
-        stops = if (rampStart > 0f) listOf(BlurStop(fraction = 0f, radius = HeaderBlurMaxRadius)) + ramp else ramp
-    )
+/**
+ * Strength (0..1) through a bar [extent] deep, as (distance from the screen
+ * edge, strength) pairs: full from the screen edge to where the ramp starts,
+ * then easing to nothing at the bar's inner edge.
+ */
+private fun underBarProfile(extent: Float, ramp: Float): List<Pair<Float, Float>> {
+    val rampStart = (extent - ramp).coerceAtLeast(0f)
+    val steps = UnderBarRampSteps.map { t -> rampStart + (extent - rampStart) * t to underBarStrength(t) }
+    return if (rampStart > 0f) listOf(0f to 1f) + steps else steps
 }
 
 /**
- * [progressiveHeaderBlur] flipped for a bar docked at the bottom: content blurs
- * as it slides beneath a footer whose top edge is [footerHeight] above the
- * bottom of this element, which is [height] tall.
+ * Blurs content as it passes under bars reaching [top] down from this
+ * element's top edge and [bottom] up from its bottom edge (zero for no bar).
+ * Read at draw time, so they can follow a collapsing app bar or the keyboard.
  */
-internal fun Modifier.progressiveFooterBlur(height: () -> Dp, footerHeight: () -> Dp): Modifier = blur {
-    val edge = footerHeight()
-    val total = height()
-    if (edge <= 0.dp || total <= 0.dp) {
+internal fun Modifier.underBarBlur(
+    top: () -> Dp = { 0.dp },
+    bottom: () -> Dp = { 0.dp }
+): Modifier = blur {
+    // Worked out in dp (the scope's size is a DpSize), as plain numbers.
+    val height = this.size.height.value
+    val topExtent = top().value.coerceIn(0f, height)
+    val bottomExtent = bottom().value.coerceIn(0f, height - topExtent)
+    if (height <= 0f || (topExtent <= 0f && bottomExtent <= 0f)) {
         blurRadiusSpec = BlurRadiusSpec.uniform(0.dp)
         return@blur
     }
-    val rampStart = headerRampStart(edge.value, HeaderBlurRamp.value)
-    val ramp = HeaderRampSteps.map { t ->
-        BlurStop(fraction = rampStart + (1f - rampStart) * t, radius = HeaderBlurMaxRadius * headerRampStrength(t))
-    }
+    fun stop(y: Float, strength: Float) =
+        BlurStop(fraction = (y / height).coerceIn(0f, 1f), radius = UnderBarMaxBlur * strength)
+    val topStops = if (topExtent > 0f) {
+        underBarProfile(topExtent, UnderBarRamp.value).map { (d, k) -> stop(d, k) }
+    } else emptyList()
+    val bottomStops = if (bottomExtent > 0f) {
+        underBarProfile(bottomExtent, UnderBarRamp.value).reversed().map { (d, k) -> stop(height - d, k) }
+    } else emptyList()
     blurRadiusSpec = BlurRadiusSpec.linearGradient(
-        start = DpOffset(0.dp, total),
-        end = DpOffset(0.dp, total - edge),
-        stops = if (rampStart > 0f) listOf(BlurStop(fraction = 0f, radius = HeaderBlurMaxRadius)) + ramp else ramp
+        start = DpOffset.Zero,
+        end = DpOffset(0.dp, height.dp),
+        stops = topStops + bottomStops
     )
 }
 
-/** [headerScrimBehind] flipped: strongest at this element's bottom, fading out at its top. */
-internal fun Modifier.footerScrimBehind(color: Color): Modifier = drawBehind {
-    val ramp = HeaderBlurRamp.toPx()
-    val edge = size.height
-    val rampStart = headerRampStart(edge, ramp)
-    val stops = HeaderRampSteps.map { t ->
-        (rampStart + (1f - rampStart) * t) to color.copy(alpha = HeaderScrimMaxAlpha * headerRampStrength(t))
-    }
-    val all = if (rampStart > 0f) listOf(0f to color.copy(alpha = HeaderScrimMaxAlpha)) + stops else stops
-    drawRect(brush = Brush.verticalGradient(*all.toTypedArray(), startY = edge, endY = 0f))
-}
+/** Which screen edge a bar sits against. */
+internal enum class BarEdge { Top, Bottom }
 
-/** The scrim over a header, following the blur's ramp down to its bottom edge. */
-private fun headerScrim(color: Color, headerBottom: Float, ramp: Float): Brush {
-    val rampStart = headerRampStart(headerBottom, ramp)
-    val stops = HeaderRampSteps.map { t ->
-        (rampStart + (1f - rampStart) * t) to color.copy(alpha = HeaderScrimMaxAlpha * headerRampStrength(t))
-    }
-    val all = if (rampStart > 0f) listOf(0f to color.copy(alpha = HeaderScrimMaxAlpha)) + stops else stops
-    return Brush.verticalGradient(*all.toTypedArray(), endY = headerBottom)
-}
-
-/** Draws [headerScrim] over this element, which spans the whole header. */
-internal fun Modifier.headerScrimBehind(color: Color): Modifier = drawBehind {
-    drawRect(brush = headerScrim(color, size.height, HeaderBlurRamp.toPx()))
+/**
+ * The tint behind a bar, matching [underBarBlur]'s ramp. This element spans the
+ * bar, from the screen edge (including any system bar or keyboard inset) to
+ * its inner edge, and is drawn behind the bar's own content.
+ */
+internal fun Modifier.underBarTint(color: Color, edge: BarEdge): Modifier = drawBehind {
+    val extent = size.height
+    val profile = underBarProfile(extent, UnderBarRamp.toPx())
+    val stops = profile.map { (d, k) -> (d / extent).coerceIn(0f, 1f) to color.copy(alpha = UnderBarMaxTint * k) }
+    drawRect(
+        brush = when (edge) {
+            BarEdge.Top -> Brush.verticalGradient(*stops.toTypedArray(), startY = 0f, endY = extent)
+            BarEdge.Bottom -> Brush.verticalGradient(*stops.toTypedArray(), startY = extent, endY = 0f)
+        }
+    )
 }
 
 /**
@@ -357,7 +350,7 @@ internal fun DictionaryDetailScaffold(
             modifier = modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
             containerColor = pageColor,
             topBar = {
-                Box(if (progressiveBlurSupported) Modifier.headerScrimBehind(pageColor) else Modifier) {
+                Box(if (progressiveBlurSupported) Modifier.underBarTint(pageColor, BarEdge.Top) else Modifier) {
                     val navigationIcon = @Composable {
                         TrailBackButton(
                             onBack = onBack,
@@ -406,7 +399,7 @@ internal fun DictionaryDetailScaffold(
         ) { padding ->
             val headerOverlap = if (progressiveBlurSupported) {
                 // Follow the measured app bar height, including wrapped titles and status bar insets.
-                Modifier.progressiveHeaderBlur { padding.calculateTopPadding() }
+                Modifier.underBarBlur(top = { padding.calculateTopPadding() })
             } else {
                 Modifier.padding(top = padding.calculateTopPadding())
             }

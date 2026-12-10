@@ -73,7 +73,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.semantics.contentDescription
@@ -394,7 +393,6 @@ internal fun SearchScreen(
         val footerInset = footerInsets.asPaddingValues().calculateBottomPadding() -
             WindowInsets.ime.asPaddingValues().calculateBottomPadding()
         val footerHeight = footerContentHeight + footerInset.coerceAtLeast(0.dp)
-        var listHeight by remember { mutableStateOf(0.dp) }
         // Reversed so results grow up from the search bar: item 0 (the best match,
         // or the newest recent) sits right above it, and whatever is emitted next
         // stacks on top. Segment shapes below are flipped to match.
@@ -408,10 +406,10 @@ internal fun SearchScreen(
                     alpha = hopAlpha.value
                 }
                 .imePadding()
-                .onSizeChanged { listHeight = with(density) { it.height.toDp() } }
-                .then(if (progressiveBlurSupported) Modifier.progressiveFooterBlur(
-                    height = { listHeight },
-                    footerHeight = { footerHeight }
+                // The status bar above and the search bar below, like every page.
+                .then(if (progressiveBlurSupported) Modifier.underBarBlur(
+                    top = { statusBarPadding },
+                    bottom = { footerHeight }
                 ) else Modifier),
             contentPadding = PaddingValues(
                 start = contentInset,
@@ -500,14 +498,14 @@ internal fun SearchScreen(
         // Keeps the status bar legible over results scrolling up beneath it.
         Spacer(
             Modifier.fillMaxWidth().height(statusBarPadding).align(Alignment.TopCenter)
-                .then(if (progressiveBlurSupported) Modifier.headerScrimBehind(searchPageColor)
+                .then(if (progressiveBlurSupported) Modifier.underBarTint(searchPageColor, BarEdge.Top)
                 else Modifier.background(searchPageColor))
         )
         Column(
             modifier = Modifier.fillMaxWidth().align(Alignment.BottomCenter).then(
                 // Drawn down to the screen's bottom edge so the treatment continues
                 // behind the gesture bar (or keyboard) without a seam.
-                if (progressiveBlurSupported) Modifier.footerScrimBehind(searchPageColor)
+                if (progressiveBlurSupported) Modifier.underBarTint(searchPageColor, BarEdge.Bottom)
                 else Modifier.background(searchPageColor)
             )
         ) {

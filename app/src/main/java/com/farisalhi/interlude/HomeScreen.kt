@@ -147,7 +147,7 @@ internal fun DictionaryScreen(
     val statusBarHeight = with(LocalDensity.current) { WindowInsets.statusBars.getTop(this).toDp() }
     val pageColor = DictionarySurfaces.page
     val statusBarBlur = if (progressiveBlurSupported) {
-        Modifier.progressiveHeaderBlur { statusBarHeight }
+        Modifier.underBarBlur(top = { statusBarHeight })
     } else Modifier
     var showLicenses by rememberSaveable { mutableStateOf(false) }
     val snackbarHostState = remember { SnackbarHostState() }
@@ -423,7 +423,7 @@ internal fun DictionaryScreen(
             }
             if (progressiveBlurSupported) {
                 // A non-interactive scrim keeps system icons legible without a hard edge.
-                Spacer(Modifier.fillMaxWidth().height(statusBarHeight).headerScrimBehind(pageColor))
+                Spacer(Modifier.fillMaxWidth().height(statusBarHeight).underBarTint(pageColor, BarEdge.Top))
             }
             val fabGap = 8.dp
             val toolbarTones = rememberToolbarTones()
