@@ -29,8 +29,9 @@ internal object PosterFonts {
         val maxSp: Float = 168f
     )
 
-    // Serifs only: the word reads as a printed title, set apart from the sans
-    // interface around it. All of these are static, so scrolling only scales.
+    // Serifs first, then sans: a word reads as a printed title, in a bookish
+    // serif or a bold poster sans. The static faces only scale as the poster
+    // scrolls away; the variable sans also change shape (lighter, squarer).
     private val voices = listOf(
         Voice("fraunces-semibold", "Fraunces-SemiBold.ttf"),
         Voice("fraunces", "Fraunces-Regular.ttf"),
@@ -40,7 +41,26 @@ internal object PosterFonts {
         Voice("zilla-slab", "ZillaSlab-SemiBold.ttf"),
         Voice("zilla-slab-italic", "ZillaSlab-MediumItalic.ttf"),
         Voice("lustria", "Lustria-Regular.ttf", tracking = (-0.02).em),
-        Voice("arbutus-slab", "ArbutusSlab-Regular.ttf", tracking = (-0.02).em)
+        Voice("arbutus-slab", "ArbutusSlab-Regular.ttf", tracking = (-0.02).em),
+        // Sans.
+        Voice("big-shoulders", "BigShouldersText-ExtraBold.ttf", tracking = 0.em, maxSp = 220f),
+        Voice("barlow", "Barlow-Bold.ttf", tracking = (-0.02).em),
+        Voice("rubik", "Rubik-Bold.ttf"),
+        Voice("rubik-italic", "Rubik-BoldItalic.ttf"),
+        Voice("lato-italic", "Lato-BoldItalic.ttf"),
+        // Heavy and soft-cornered at rest, settling lighter and squarer.
+        Voice(
+            "google-sans-flex", "GoogleSansFlex-Regular.ttf",
+            rest = mapOf("wght" to 800f, "wdth" to 100f, "opsz" to 144f, "ROND" to 100f),
+            scrolled = mapOf("wght" to 500f, "wdth" to 100f, "opsz" to 144f, "ROND" to 0f)
+        ),
+        // Black and wide at rest, narrowing as it goes. Not the full 151 width:
+        // that is too wide for longer words to fit on one line.
+        Voice(
+            "google-sans-flex-wide", "GoogleSansFlex-Regular.ttf",
+            rest = mapOf("wght" to 900f, "wdth" to 120f, "opsz" to 144f),
+            scrolled = mapOf("wght" to 600f, "wdth" to 100f, "opsz" to 144f)
+        )
     )
 
     /** The app's house serif: Noto Serif Bold Italic, for the tab headlines and Saved words. */
