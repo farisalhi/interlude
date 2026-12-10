@@ -33,6 +33,7 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
+import androidx.compose.foundation.background
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.dropShadow
 import androidx.compose.ui.graphics.graphicsLayer
@@ -259,43 +260,112 @@ private val SectionHeaderPadding = 12.dp
 
 internal val ListTileMinWidth = 144.dp
 
-/**
- * Home's and Lists' headline: big, heavy, leaning sans (PosterFonts.headline),
- * sized so "Dictionary" fills the width, and both tabs share that size. Actions
- * sit on a row above it.
- */
+/** Home's and Lists' headline face: heavy, leaning sans (PosterFonts.headline). */
 @Composable
-internal fun PageHeadline(text: String, actions: @Composable () -> Unit = {}) {
+private fun pageHeadlineStyle(): androidx.compose.ui.text.TextStyle {
     val base = MaterialTheme.typography.displayLarge
     val family = remember { PosterFonts.headline }
-    val style = base.copy(
+    return base.copy(
         fontFamily = family ?: base.fontFamily,
         fontWeight = if (family == null) FontWeight.Bold else FontWeight.Normal,
         fontStyle = if (family == null) FontStyle.Italic else FontStyle.Normal,
         letterSpacing = (-0.03).em
     )
+}
+
+/**
+ * Home's and Lists' headline: big, sized so "Dictionary" fills the width, and
+ * both tabs share that size. It sits under the page's [PageTopBar] and
+ * collapses into it as it scrolls away ([gone]: 0 on screen, 1 scrolled away).
+ */
+@Composable
+internal fun PageHeadline(text: String, gone: () -> Float, modifier: Modifier = Modifier) {
+    val style = pageHeadlineStyle()
+    val family = remember { PosterFonts.headline }
     val measurer = rememberTextMeasurer()
-    Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
-        Row(
-            Modifier.fillMaxWidth().heightIn(min = 48.dp),
-            horizontalArrangement = Arrangement.End,
-            verticalAlignment = Alignment.CenterVertically
-        ) { actions() }
-        androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
-            val maxWidthPx = constraints.maxWidth
-            val size = remember(maxWidthPx, family) {
-                val probe = measurer.measure(PageHeadlineReference, style.copy(fontSize = 100.sp), softWrap = false)
-                    .size.width.coerceAtLeast(1)
-                (100f * maxWidthPx / probe * PageHeadlineFill).coerceIn(36f, PageHeadlineMaxSp).sp
-            }
-            Text(
-                text,
-                style = style.copy(fontSize = size, lineHeight = size * 1.05f),
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-                modifier = Modifier.padding(bottom = 8.dp).semantics { heading() }
-            )
+    androidx.compose.foundation.layout.BoxWithConstraints(modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
+        val maxWidthPx = constraints.maxWidth
+        val size = remember(maxWidthPx, family) {
+            val probe = measurer.measure(PageHeadlineReference, style.copy(fontSize = 100.sp), softWrap = false)
+                .size.width.coerceAtLeast(1)
+            (100f * maxWidthPx / probe * PageHeadlineFill).coerceIn(36f, PageHeadlineMaxSp).sp
         }
+        Text(
+            text,
+            style = style.copy(fontSize = size, lineHeight = size * 1.05f),
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            modifier = Modifier.padding(bottom = 8.dp).semantics { heading() }.graphicsLayer {
+                // Leaves like a word page's poster: shrinking toward its
+                // bottom-left corner and fading out as it scrolls under the bar.
+                val progress = gone()
+                val scale = 1f - 0.3f * progress
+                scaleX = scale
+                scaleY = scale
+                transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 1f)
+                alpha = 1f - progress * progress
+            }
+        )
+    }
+}
+
+/** How far a page's top bar reaches below the status bar. */
+internal val PageTopBarHeight = TopAppBarDefaults.TopAppBarExpandedHeight
+
+/** Where Home's and Lists' headline starts below the status bar: just under the top bar. */
+internal val PageHeadlineTop = PageTopBarHeight + 8.dp
+
+/**
+ * A collapsed title's visibility, from how far the big title has scrolled away
+ * (0 on screen, 1 gone): it fades in over the last part of the way. Shared by
+ * Home, Lists, word pages and word lists.
+ */
+internal fun collapsedTitleAlpha(titleGone: Float) = ((titleGone - 0.55f) / 0.35f).coerceIn(0f, 1f)
+
+/**
+ * Home's and Lists' top app bar, pinned over the page like a word page's: the
+ * page's actions, and [title] in the bar's plain title face, which rises and fades in as
+ * the big headline scrolls away ([collapsedTitleAlpha]: 0 while it is on
+ * screen, 1 once it has gone). Content blurs and fades beneath it.
+ */
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+internal fun PageTopBar(
+    title: String,
+    collapsedTitleAlpha: () -> Float,
+    modifier: Modifier = Modifier,
+    actions: @Composable () -> Unit = {}
+) {
+    val pageColor = DictionarySurfaces.page
+    val contentInset = contentHorizontalInset()
+    val blurSupported = android.os.Build.VERSION.SDK_INT >= 33
+    Box(
+        modifier.fillMaxWidth().then(
+            if (blurSupported) Modifier.underBarTint(pageColor, BarEdge.Top) else Modifier.background(pageColor)
+        )
+    ) {
+        TopAppBar(
+            title = {
+                Text(
+                    title,
+                    // Collapses to the plain title face, like a word page's bar.
+                    style = MaterialTheme.typography.titleLargeEmphasized,
+                    maxLines = 1,
+                    // Lined up with the headline below.
+                    modifier = Modifier.padding(start = contentInset + 8.dp - 16.dp).graphicsLayer {
+                        val visible = collapsedTitleAlpha()
+                        alpha = visible
+                        // Rises into place as the headline leaves.
+                        translationY = (1f - visible) * 8.dp.toPx()
+                    }
+                )
+            },
+            actions = { Row(Modifier.padding(end = contentInset + 4.dp - 4.dp)) { actions() } },
+            colors = TopAppBarDefaults.topAppBarColors(
+                containerColor = Color.Transparent,
+                scrolledContainerColor = Color.Transparent
+            )
+        )
     }
 }
 

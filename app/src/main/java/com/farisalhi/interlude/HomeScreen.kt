@@ -69,6 +69,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -148,7 +150,7 @@ internal fun DictionaryScreen(
     val statusBarHeight = with(LocalDensity.current) { WindowInsets.statusBars.getTop(this).toDp() }
     val pageColor = DictionarySurfaces.page
     val statusBarBlur = if (progressiveBlurSupported) {
-        Modifier.underBarBlur(top = { statusBarHeight })
+        Modifier.underBarBlur(top = { statusBarHeight + PageTopBarHeight })
     } else Modifier
     var showLicenses by rememberSaveable { mutableStateOf(false) }
     val snackbarHostState = remember { SnackbarHostState() }
@@ -294,23 +296,22 @@ internal fun DictionaryScreen(
                 label = "Home and lists transition"
             ) { tab ->
             if (tab == MainTab.Home) {
+                var headlineHeight by remember { mutableIntStateOf(1) }
+                val headlineGone = posterProgress(homeListState) { headlineHeight }
+                Box(Modifier.fillMaxSize()) {
                 LazyColumn(
                     state = homeListState,
                     modifier = Modifier.fillMaxSize().then(edgeHaptics)
                         .consumeWindowInsets(padding)
                         .then(statusBarBlur),
                     contentPadding = PaddingValues(
-                        start = contentInset, end = contentInset, top = 24.dp + padding.calculateTopPadding(),
+                        start = contentInset, end = contentInset, top = PageHeadlineTop + padding.calculateTopPadding(),
                         bottom = 24.dp + padding.calculateBottomPadding() + FloatingControlHeight + FloatingToolbarDefaults.ScreenOffset * 2
                     ),
                     verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)
                 ) {
                     item(key = "title") {
-                        PageHeadline("Dictionary") {
-                            IconButton(onClick = { showLicenses = true }) {
-                                Icon(Icons.AutoMirrored.Rounded.HelpOutline, contentDescription = "Licenses and attribution")
-                            }
-                        }
+                        PageHeadline("Dictionary", headlineGone, Modifier.onSizeChanged { headlineHeight = it.height.coerceAtLeast(1) })
                     }
                     item {
                         SectionHeader("Recent searches") {
@@ -340,8 +341,37 @@ internal fun DictionaryScreen(
                             }
                         }
                     }
+                    // A short page still scrolls far enough to collapse its headline.
+                    collapseRoom(homeListState) { headlineHeight }
+                }
+                PageTopBar(
+                    title = "Dictionary",
+                    collapsedTitleAlpha = { collapsedTitleAlpha(headlineGone()) }
+                ) {
+                    IconButton(onClick = { showLicenses = true }) {
+                        Icon(Icons.AutoMirrored.Rounded.HelpOutline, contentDescription = "Licenses and attribution")
+                    }
+                }
                 }
             } else {
+                var headlineHeight by remember { mutableIntStateOf(1) }
+                // Set while grid and list swap with the title collapsed (see below).
+                // Each tap bumps the count, restarting the hold, so quick repeated
+                // taps stay held until the last swap has settled.
+                var holdCollapse by remember { mutableStateOf(false) }
+                var holdTaps by remember { mutableIntStateOf(0) }
+                LaunchedEffect(holdTaps) {
+                    if (holdTaps > 0) {
+                        // Until the tiles have slid into their new places.
+                        kotlinx.coroutines.delay(700)
+                        holdCollapse = false
+                    }
+                }
+                val headlineGone = {
+                    if (listsGridState.firstVisibleItemIndex > 0) 1f
+                    else (listsGridState.firstVisibleItemScrollOffset / headlineHeight.toFloat()).coerceIn(0f, 1f)
+                }
+                Box(Modifier.fillMaxSize()) {
                 val wordLists = collections.lists
                 val tileGap = ListItemDefaults.SegmentedGap
                 // As many 144dp-or-wider columns as fit (what Adaptive does), worked
@@ -358,7 +388,7 @@ internal fun DictionaryScreen(
                     state = listsGridState,
                     modifier = Modifier.fillMaxSize().then(edgeHaptics).consumeWindowInsets(padding).then(statusBarBlur),
                     contentPadding = PaddingValues(
-                        start = contentInset, end = contentInset, top = 24.dp + padding.calculateTopPadding(),
+                        start = contentInset, end = contentInset, top = PageHeadlineTop + padding.calculateTopPadding(),
                         bottom = 24.dp + padding.calculateBottomPadding() + FloatingControlHeight + FloatingToolbarDefaults.ScreenOffset * 2
                     ),
                     verticalArrangement = Arrangement.spacedBy(tileGap),
@@ -367,11 +397,7 @@ internal fun DictionaryScreen(
                     val fullLine: androidx.compose.foundation.lazy.grid.LazyGridItemSpanScope.() -> androidx.compose.foundation.lazy.grid.GridItemSpan =
                         { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }
                     item(key = "title", span = fullLine) {
-                        PageHeadline("Lists") {
-                            IconButton(onClick = { showBackup = true }) {
-                                Icon(Icons.Rounded.Settings, contentDescription = "Backup")
-                            }
-                        }
+                        PageHeadline("Lists", headlineGone, Modifier.onSizeChanged { headlineHeight = it.height.coerceAtLeast(1) })
                     }
                     if (savedWords.isEmpty() && wordLists.isEmpty()) {
                         item(key = "empty", span = fullLine) {
@@ -383,6 +409,17 @@ internal fun DictionaryScreen(
                             SectionHeader("Saved lists") {
                                 IconButton(onClick = {
                                     appHaptics(Haptic.Tick)
+                                    // With the title collapsed near the top, keep it collapsed
+                                    // through the swap: pin the page to just past the headline
+                                    // and hold enough room that the new layout can't pull it
+                                    // back open. Scrolled further down, the grid keeps its place.
+                                    val collapsedNearTop = headlineGone() >= 1f &&
+                                        listsGridState.layoutInfo.visibleItemsInfo.any { it.key == "lists-heading" }
+                                    if (collapsedNearTop) {
+                                        holdCollapse = true
+                                        holdTaps++
+                                        listsGridState.requestScrollToItem(0, headlineHeight)
+                                    }
                                     listsAsRows = !listsAsRows
                                     listsPreferences.edit().putBoolean("rows", listsAsRows).apply()
                                 }) {
@@ -419,12 +456,18 @@ internal fun DictionaryScreen(
                             )
                         }
                     }
+                    collapseRoom(listsGridState, hold = { holdCollapse }) { headlineHeight }
+                }
+                PageTopBar(
+                    title = "Lists",
+                    collapsedTitleAlpha = { collapsedTitleAlpha(headlineGone()) }
+                ) {
+                    IconButton(onClick = { showBackup = true }) {
+                        Icon(Icons.Rounded.Settings, contentDescription = "Backup")
+                    }
+                }
                 }
             }
-            }
-            if (progressiveBlurSupported) {
-                // A non-interactive scrim keeps system icons legible without a hard edge.
-                Spacer(Modifier.fillMaxWidth().height(statusBarHeight).underBarTint(pageColor, BarEdge.Top))
             }
             val fabGap = 8.dp
             val toolbarTones = rememberToolbarTones()

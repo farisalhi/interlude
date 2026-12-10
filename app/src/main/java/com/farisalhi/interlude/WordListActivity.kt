@@ -98,7 +98,7 @@ class WordListActivity : ComponentActivity() {
                     },
                     contentTopPadding = 0.dp,
                     listState = listState,
-                    collapsedTitleAlpha = { ((posterGone() - 0.55f) / 0.35f).coerceIn(0f, 1f) }
+                    collapsedTitleAlpha = { collapsedTitleAlpha(posterGone()) }
                 ) {
                     item(key = "poster") {
                         Column(Modifier.onSizeChanged { posterHeight = it.height.coerceAtLeast(1) }.padding(bottom = 8.dp)) {

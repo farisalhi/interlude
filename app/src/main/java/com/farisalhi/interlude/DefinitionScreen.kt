@@ -114,7 +114,7 @@ internal fun DefinitionScreen(
         onJumpBack = onJumpBack,
         contentTopPadding = 0.dp,
         listState = listState,
-        collapsedTitleAlpha = { ((posterGone() - 0.55f) / 0.35f).coerceIn(0f, 1f) }
+        collapsedTitleAlpha = { collapsedTitleAlpha(posterGone()) }
     ) {
         item(key = "poster") {
             // Tap the word to copy it.
@@ -315,6 +315,35 @@ internal fun LazyListScope.collapseRoom(
                     last = (info.viewportEndOffset - info.afterContentPadding + posterHeight() - top).coerceAtLeast(0)
                 }
                 last
+            }
+        }
+        Spacer(Modifier.height(with(density) { room.toDp() }))
+    }
+}
+
+/**
+ * [collapseRoom] for a grid page (Lists): a full-width filler at the end. While
+ * [hold] is true it adds a screen's worth more, so a relayout that shortens the
+ * page (grid and list swapping) can't pull a collapsed title back open before
+ * the room has caught up.
+ */
+internal fun androidx.compose.foundation.lazy.grid.LazyGridScope.collapseRoom(
+    gridState: androidx.compose.foundation.lazy.grid.LazyGridState,
+    hold: () -> Boolean = { false },
+    posterHeight: () -> Int
+) {
+    item(key = CollapseRoomKey, span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) {
+        val density = LocalDensity.current
+        val room by remember {
+            var last = 0
+            androidx.compose.runtime.derivedStateOf {
+                val info = gridState.layoutInfo
+                val filler = info.visibleItemsInfo.firstOrNull { it.key == CollapseRoomKey }
+                if (filler != null && gridState.firstVisibleItemIndex == 0) {
+                    val top = filler.offset.y + gridState.firstVisibleItemScrollOffset
+                    last = (info.viewportEndOffset - info.afterContentPadding + posterHeight() - top).coerceAtLeast(0)
+                }
+                last + if (hold()) info.viewportSize.height else 0
             }
         }
         Spacer(Modifier.height(with(density) { room.toDp() }))
