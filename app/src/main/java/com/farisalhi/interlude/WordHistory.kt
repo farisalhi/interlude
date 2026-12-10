@@ -57,24 +57,36 @@ internal fun LazyListScope.wordHistoryItems(
     entries: List<Entry>,
     counted: Boolean = false,
     historyIcon: Boolean = false,
+    // For a reverseLayout list growing up from a bottom search bar: items are
+    // emitted bottom-first, so the heading sits by the bar with the newest word
+    // just above it. The heading, as item 0, is also what the list holds still
+    // when a word arrives, so the new word slides in above it in view rather
+    // than below the screen.
+    fromBottom: Boolean = false,
+    // A word's identity in the list; a new one makes it leave and arrive anew
+    // rather than slide past the others (see rememberRecentKeys).
+    itemKey: (Entry) -> Any = { it.word },
     onOpen: (Entry) -> Unit,
     onRemove: ((Entry) -> Unit)? = null
 ) {
-    item(key = "$key-heading") {
-        Row(
-            Modifier.animateItem().fillMaxWidth().heightIn(min = 40.dp)
-                .padding(start = 8.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                title,
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.weight(1f)
-            )
-            if (counted) WordCount(entries.size)
+    val heading: LazyListScope.() -> Unit = {
+        item(key = "$key-heading") {
+            Row(
+                Modifier.animateItem().fillMaxWidth().heightIn(min = 40.dp)
+                    .padding(start = 8.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    title,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.weight(1f)
+                )
+                if (counted) WordCount(entries.size)
+            }
         }
     }
+    heading()
     if (entries.isEmpty()) {
         item(key = "$key-empty") {
             Text(
@@ -84,9 +96,11 @@ internal fun LazyListScope.wordHistoryItems(
             )
         }
     }
-    itemsIndexed(entries, key = { _, entry -> "$key:${entry.word}" }) { index, entry ->
+    itemsIndexed(entries, key = { _, entry -> "$key:${itemKey(entry)}" }) { index, entry ->
+        // Segment shapes go by on-screen position, top to bottom.
+        val position = if (fromBottom) entries.size - 1 - index else index
         val row = @Composable {
-            SearchResultRow(entry, index, entries.size, recent = historyIcon) { onOpen(entry) }
+            SearchResultRow(entry, position, entries.size, recent = historyIcon) { onOpen(entry) }
         }
         if (onRemove != null) {
             SwipeToRemove(onRemove = { onRemove(entry) }, modifier = Modifier.animateItem()) { row() }
@@ -94,4 +108,26 @@ internal fun LazyListScope.wordHistoryItems(
             Box(Modifier.animateItem()) { row() }
         }
     }
+}
+
+/**
+ * Keys for the idle list's words. A word moving back to the front (looked up
+ * again) gets a new key, so it fades out of its old place while the gap closes
+ * and fades in at the front, like a new word. Sliding it there instead makes it
+ * pass behind the cards between, which reads as a flash.
+ */
+@Composable
+internal fun rememberRecentKeys(words: List<String>): (Entry) -> Any {
+    // Plain holders, not state: they only change alongside words, which is
+    // already recomposing the list.
+    val generations = remember { mutableMapOf<String, Int>() }
+    val previous = remember { arrayOf(words) }
+    if (words != previous[0]) {
+        val front = words.firstOrNull()
+        if (front != null && front != previous[0].firstOrNull() && front in previous[0]) {
+            generations[front] = (generations[front] ?: 0) + 1
+        }
+        previous[0] = words
+    }
+    return { entry -> "${entry.word}#${generations[entry.word] ?: 0}" }
 }

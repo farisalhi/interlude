@@ -265,6 +265,7 @@ private fun ReadingModeScreen(
                     emptyText = "Nothing looked up yet.",
                     entries = sessionEntries,
                     counted = true,
+                    fromBottom = true,
                     onOpen = { entry -> onOpenDefinition(entry) },
                     onRemove = { entry -> removeFromSession(entry.word) }
                 )
@@ -280,10 +281,12 @@ private fun ReadingModeScreen(
             }
         )
     }
-    // Above the keyboard, which is usually up while reading.
+    // Above the keyboard, which is usually up while reading, and the search bar
+    // docked on top of it.
     SnackbarHost(
         snackbarHostState,
         modifier = Modifier.align(Alignment.BottomCenter).imePadding().navigationBarsPadding()
+            .padding(bottom = SearchBarDockHeight)
     ) { RoundedSnackbar(it) }
     }
     if (confirmingEnd) {

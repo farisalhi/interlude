@@ -24,7 +24,6 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.Alignment
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.statusBars
@@ -74,6 +73,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.semantics.contentDescription
@@ -155,8 +155,15 @@ internal fun SearchScreen(
     }
     // New recents join the list once it's back on screen (see WordHistory.kt).
     val shownRecents = rememberArrivals(recentWords, ready = query.isBlank())
+    val recentKeys = rememberRecentKeys(recentEntries.map { it.word })
     LaunchedEffect(shownRecents) {
+        val newest = recentEntries.firstOrNull()?.word
         recentEntries = repository.lookupWords(shownRecents)
+        // A word just added (or moved) to the front glides into view by the search
+        // bar if the list was scrolled away from it.
+        if (recentEntries.firstOrNull()?.word != newest && query.isBlank() && listState.canScrollBackward) {
+            listState.animateScrollToItem(0)
+        }
     }
     LaunchedEffect(query) {
         searchResult = SearchResultsState(
@@ -224,6 +231,10 @@ internal fun SearchScreen(
     }
     androidx.activity.compose.BackHandler(enabled = canHopBack) { hopBack() }
 
+    // Clearing for the next word: the card (and the rows under it) ease out
+    // rather than vanishing with the query.
+    val resultsExit = remember { Animatable(0f) }
+
     fun editQuery(text: String) {
         hopJob?.cancel()
         hopTrail.clear()
@@ -232,19 +243,25 @@ internal fun SearchScreen(
         scope.launch {
             hopShift.snapTo(0f)
             hopAlpha.snapTo(1f)
+            // Results that eased out stay hidden while they leave; new ones show.
+            if (text.isNotEmpty()) resultsExit.snapTo(0f)
         }
     }
 
-    // Clearing for the next word after a reading-mode save: the card (and the
-    // rows under it) ease out first rather than vanishing with the query.
-    val resultsExit = remember { Animatable(0f) }
+    // The idle list starts fading in halfway through the results' exit, so the
+    // two crossfade instead of leaving a blank beat between them. The leaving
+    // rows keep reading resultsExit while they animate out, so it is left at 1
+    // until the next query brings results back.
     suspend fun clearForNextWord() {
-        if (bestMatch != null) {
-            resultsExit.animateTo(1f, tween(ResultsExitMillis, easing = FastOutLinearInEasing))
+        if (bestMatch != null) kotlinx.coroutines.coroutineScope {
+            launch { resultsExit.animateTo(1f, tween(ResultsExitMillis, easing = FastOutLinearInEasing)) }
+            kotlinx.coroutines.delay(ResultsExitMillis / 2L)
+            editQuery("")
+            listState.scrollToItem(0)
+        } else {
+            editQuery("")
+            listState.scrollToItem(0)
         }
-        editQuery("")
-        listState.scrollToItem(0)
-        resultsExit.snapTo(0f)
     }
 
     // Coming back from a definition opened here starts a fresh search: the field
@@ -368,9 +385,8 @@ internal fun SearchScreen(
         // Keep the Search surface edge-to-edge beneath the transparent gesture bar.
         Box(Modifier.fillMaxSize().background(searchPageColor))
         // The search bar is docked at the bottom, within thumb reach, and rides on
-        // top of the keyboard: an 8dp gap above it for the scrim to fade in, then
-        // the 56dp bar with 8dp above and below it.
-        val footerContentHeight = SearchBarHeight + 8.dp * 3
+        // top of the keyboard.
+        val footerContentHeight = SearchBarDockHeight
         val statusBarPadding = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
         // The list is padded for the keyboard itself, so from its bottom edge the bar
         // only adds whatever of the gesture bar the keyboard is not already covering.
@@ -379,8 +395,12 @@ internal fun SearchScreen(
             WindowInsets.ime.asPaddingValues().calculateBottomPadding()
         val footerHeight = footerContentHeight + footerInset.coerceAtLeast(0.dp)
         var listHeight by remember { mutableStateOf(0.dp) }
+        // Reversed so results grow up from the search bar: item 0 (the best match,
+        // or the newest recent) sits right above it, and whatever is emitted next
+        // stacks on top. Segment shapes below are flipped to match.
         LazyColumn(
             state = listState,
+            reverseLayout = true,
             modifier = Modifier.fillMaxSize()
                 .then(edgeHaptics)
                 .graphicsLayer {
@@ -399,7 +419,8 @@ internal fun SearchScreen(
                 top = statusBarPadding + 8.dp,
                 bottom = footerHeight + 8.dp
             ),
-            verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)
+            // Bottom-aligned, so a short list still sits on the search bar.
+            verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap, Alignment.Bottom)
         ) {
             if (query.isBlank() && idleContent != null) {
                 idleContent()
@@ -410,6 +431,8 @@ internal fun SearchScreen(
                     emptyText = "Your recent searches will appear here.",
                     entries = recentEntries,
                     historyIcon = true,
+                    fromBottom = true,
+                    itemKey = recentKeys,
                     onOpen = { entry ->
                         if (mode == SearchMode.Thesaurus) lookUpInThesaurus(entry.word) else openDefinition(entry)
                     }
@@ -427,14 +450,15 @@ internal fun SearchScreen(
                     }
                 } else if (results != null) {
                     itemsIndexed(results, key = { _, result -> "thesaurus:${result.entry.word}" }) { index, result ->
+                        val position = results.size - 1 - index
                         if (result.exact) {
                             ThesaurusCard(
-                                result, index, results.size,
+                                result, position, results.size,
                                 onOpenDefinition = { openDefinition(result.entry) },
                                 onWordTap = ::lookUpInThesaurus
                             )
                         } else {
-                            ThesaurusRow(result, index, results.size) { lookUpInThesaurus(result.entry.word) }
+                            ThesaurusRow(result, position, results.size) { lookUpInThesaurus(result.entry.word) }
                         }
                     }
                 }
@@ -452,7 +476,7 @@ internal fun SearchScreen(
                 if (best != null) {
                     item(key = "best:${best.word}") {
                         Box(
-                            Modifier.animateItem().padding(bottom = 8.dp).graphicsLayer {
+                            Modifier.animateItem().padding(top = 8.dp).graphicsLayer {
                                 // Shrinks back, lifting away as it fades.
                                 val exit = resultsExit.value
                                 alpha = 1f - exit
@@ -465,8 +489,8 @@ internal fun SearchScreen(
                 }
                 val rest = if (best != null) entries.filterNot { it.word == best.word } else entries
                 itemsIndexed(rest, key = { _, entry -> "result:${entry.word}:${entry.part}" }) { index, entry ->
-                    Box(Modifier.graphicsLayer { alpha = 1f - resultsExit.value }) {
-                        SearchResultRow(entry, index, rest.size, recent = false) {
+                    Box(Modifier.animateItem().graphicsLayer { alpha = 1f - resultsExit.value }) {
+                        SearchResultRow(entry, rest.size - 1 - index, rest.size, recent = false) {
                             openDefinition(entry)
                         }
                     }
@@ -577,6 +601,9 @@ internal fun SearchResultRow(
 }
 
 private val SearchBarHeight = 56.dp
+
+/** The docked search bar's footprint: an 8dp gap above it, then the bar with 8dp above and below. */
+internal val SearchBarDockHeight = SearchBarHeight + 8.dp * 3
 
 private const val SubmitSettleMillis = 650L
 
