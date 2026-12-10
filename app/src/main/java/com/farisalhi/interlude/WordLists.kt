@@ -333,10 +333,13 @@ private fun CollectionTile(
         initialValue = titleVoice?.let { PosterFonts.ready(it)?.first() },
         titleVoice
     ) {
-        if (value == null && titleVoice != null) {
-            value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
-                PosterFonts.load(titleVoice)?.first()
-            }
+        // Runs again when the voice changes (a new font picked in the editor), so
+        // always switch to it: the state still holds the previous voice's face.
+        value = titleVoice?.let { voice ->
+            PosterFonts.ready(voice)?.first()
+                ?: kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                    PosterFonts.load(voice)?.first()
+                }
         }
     }
     val titleStyle = MaterialTheme.typography.titleMediumEmphasized.let { style ->
