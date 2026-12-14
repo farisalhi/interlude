@@ -29,8 +29,11 @@ Interlude takes its colours from your wallpaper (Material You). These screenshot
   to Interlude, to see its meaning in a sheet over the app you're in.
 - **Saved words and lists:** keep a list for each book you're reading, with its
   title and author, and give every list its own colour theme.
-- **Back up and restore:** the cog on the Lists page exports your lists and saved
-  words to a file, and imports them on another install or phone. Importing only
+- **Review:** words you save come back as quick recall cards, spaced out over
+  days, then weeks, then months, so they stick. A Review tile appears on the Lists page when
+  words are due.
+- **Back up and restore:** the cog on the Lists page exports your lists, saved
+  words and review progress to a file, and imports them on another install or phone. Importing only
   adds: it merges into lists you already have and never removes anything.
 - **Reading mode** for looking up words one after another while you read.
 

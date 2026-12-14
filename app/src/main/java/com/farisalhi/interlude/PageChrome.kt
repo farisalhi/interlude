@@ -150,11 +150,11 @@ internal fun contentHorizontalInset(): Dp {
 // The one "blur and fade as content passes under a bar" treatment, used by
 // every bar that content scrolls beneath: the status bar on Home and Lists,
 // the status bar and docked search bar on Search, and the app bar on
-// definitions and word lists. Content stays sharp until it reaches a bar's
+// definitions and word lists, and the buttons along the bottom of Review. Content stays sharp until it reaches a bar's
 // inner edge, then blurs and is tinted toward the page colour as it slides
 // beneath, easing up to full strength over UnderBarRamp (or the whole bar, if
 // the bar is shorter than that). Change it here and it changes everywhere.
-private val UnderBarRamp = 64.dp // how quickly blur and tint build.
+internal val UnderBarRamp = 64.dp // how quickly blur and tint build.
 
 private val UnderBarMaxBlur = 16.dp // how strong the blur gets.
 
@@ -403,6 +403,10 @@ internal fun DictionaryDetailScaffold(
     history: List<String> = emptyList(),
     historyOrigin: String? = null,
     onJumpBack: (steps: Int) -> Unit = {},
+    // The height of a bar floating over the bottom of the page, above the
+    // navigation bar (Review's buttons): content blurs beneath it, as under the
+    // app bar, and the end of the page scrolls clear of it.
+    bottomBar: Dp = 0.dp,
     content: LazyListScope.() -> Unit
 ) {
     val scrollBehavior = if (collapsedTitleAlpha != null) {
@@ -469,7 +473,10 @@ internal fun DictionaryDetailScaffold(
         ) { padding ->
             val headerOverlap = if (progressiveBlurSupported) {
                 // Follow the measured app bar height, including wrapped titles and status bar insets.
-                Modifier.underBarBlur(top = { padding.calculateTopPadding() })
+                Modifier.underBarBlur(
+                    top = { padding.calculateTopPadding() },
+                    bottom = { if (bottomBar > 0.dp) padding.calculateBottomPadding() + bottomBar else 0.dp }
+                )
             } else {
                 Modifier.padding(top = padding.calculateTopPadding())
             }
@@ -481,7 +488,7 @@ internal fun DictionaryDetailScaffold(
                     start = contentInset,
                     end = contentInset,
                     top = contentTopPadding + if (progressiveBlurSupported) padding.calculateTopPadding() else 0.dp,
-                    bottom = 8.dp + padding.calculateBottomPadding()
+                    bottom = 8.dp + padding.calculateBottomPadding() + bottomBar
                 ),
                 verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
                 content = content
