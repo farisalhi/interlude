@@ -617,27 +617,67 @@ internal class WordCollections(context: Context) {
     var lists by mutableStateOf(wordListsStore.load())
         private set
 
+    private val reviewStore = ReviewStore(context)
+
+    /**
+     * Today, as review counts it. Kept as state and moved on in [reload], so a page
+     * left open overnight shows the new day's words once it's back on screen.
+     */
+    private var reviewDay by mutableStateOf(ReviewStore.today())
+
+    /** Every word's review progress (Review.kt), including words since removed. */
+    var reviewRecords by mutableStateOf(reviewStore.sync(collectedWords()))
+        private set
+
+    /** Every word in Saved words and the lists, Saved words first, without repeats. */
+    private fun collectedWords(): List<String> =
+        (savedWords + lists.flatMap { it.words }).distinct()
+
+    /** Gives words new to the collections a review record, so they come due tomorrow. */
+    private fun syncReview() {
+        reviewRecords = reviewStore.sync(collectedWords())
+    }
+
+    /** The next review session's words: due today, most overdue first, at most a session's worth. */
+    fun reviewSession(): List<String> =
+        dueWords(collectedWords(), reviewRecords, reviewDay)
+
+    /** How many words are due today in all, beyond the one session [reviewSession] gives. */
+    fun reviewDueCount(): Int =
+        dueWords(collectedWords(), reviewRecords, reviewDay, limit = Int.MAX_VALUE).size
+
+    /** Records an answer on a review card: up a box for Knew it, back to the first for Not yet. */
+    fun answerReview(word: String, knewIt: Boolean) {
+        reviewRecords = reviewStore.answer(word, knewIt)
+    }
+
     fun reload() {
         savedWords = savedWordsStore.load()
         lists = wordListsStore.load()
+        reviewDay = ReviewStore.today()
+        syncReview()
     }
 
     fun setSaved(word: String, saved: Boolean) {
         savedWords = savedWordsStore.setSaved(word, saved)
+        if (saved) syncReview()
     }
 
     fun setMembership(listId: String, word: String, included: Boolean) {
         lists = wordListsStore.setMembership(listId, word, included)
+        if (included) syncReview()
     }
 
     /** Puts [word] back at [index] of a list (or Saved words), as Undo after removing it. */
     fun restoreWord(listId: String, word: String, index: Int) {
         if (listId == SavedWordsListId) savedWords = savedWordsStore.restore(word, index)
         else lists = wordListsStore.restore(listId, word, index)
+        syncReview()
     }
 
     fun createList(name: String, subtitle: String, description: String, font: String?, theme: Int?, firstWord: String? = null) {
         lists = wordListsStore.create(name, subtitle, description, font, theme, firstWord)
+        if (firstWord != null) syncReview()
     }
 
     fun editList(listId: String, name: String, subtitle: String, description: String, font: String?, theme: Int?) {
@@ -654,7 +694,14 @@ internal class WordCollections(context: Context) {
         savedWords = savedWordsStore.addAll(backup.savedWords)
         val (merged, newLists, updatedLists) = wordListsStore.merge(backup.lists)
         lists = merged
-        return ImportSummary(newLists = newLists, updatedLists = updatedLists, newSavedWords = savedWords.size - before)
+        // Before syncing, so the imported words keep their progress rather than
+        // being entered as new.
+        val (_, reviewProgress) = reviewStore.merge(backup.review)
+        syncReview()
+        return ImportSummary(
+            newLists = newLists, updatedLists = updatedLists,
+            newSavedWords = savedWords.size - before, reviewProgress = reviewProgress
+        )
     }
 }
 

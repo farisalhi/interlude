@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -39,6 +40,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalContext
@@ -52,6 +54,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.em
@@ -85,9 +88,29 @@ internal fun DefinitionScreen(
     bookmarkAction: @Composable () -> Unit,
     onBack: () -> Unit,
     onOpenWord: (String) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    // A small line above the word, such as Review's label and progress.
+    eyebrow: (@Composable () -> Unit)? = null,
+    // A line under the pronunciation on where the word was saved ("From Middlemarch").
+    source: String? = null,
+    // When set, the meaning (definitions, thesaurus and examples) is hidden and this
+    // shows in its place: Review asks for the meaning before showing it.
+    hiddenMeaningPrompt: String? = null,
+    // A bar floating over the bottom of the page (Review's answer buttons), as
+    // DictionaryDetailScaffold takes it.
+    bottomBar: Dp = 0.dp
 ) {
     val sections = remember(selected) { selected.definitionSections() }
+    // When a hidden meaning is shown, the moment it was, so its parts can rise in
+    // one after another. Only then: on a page opened as usual, and on parts that
+    // come into view later by scrolling, they're simply there.
+    var revealedAt by remember { mutableStateOf<Long?>(null) }
+    var wasHidden by remember { mutableStateOf(hiddenMeaningPrompt != null) }
+    if (wasHidden && hiddenMeaningPrompt == null) {
+        wasHidden = false
+        revealedAt = android.os.SystemClock.uptimeMillis()
+    }
+    val revealing = { revealedAt?.let { android.os.SystemClock.uptimeMillis() - it < MeaningRevealWindowMillis } == true }
     // Words are only links once they're known to have an entry; until then (a
     // moment) the definitions show as plain text.
     val headwords by produceState(emptyMap<String, String>(), sections) {
@@ -114,25 +137,33 @@ internal fun DefinitionScreen(
         onJumpBack = onJumpBack,
         contentTopPadding = 0.dp,
         listState = listState,
-        collapsedTitleAlpha = { collapsedTitleAlpha(posterGone()) }
+        collapsedTitleAlpha = { collapsedTitleAlpha(posterGone()) },
+        bottomBar = bottomBar
     ) {
         item(key = "poster") {
             // Tap the word to copy it.
             val context = LocalContext.current
             val haptics = rememberAppHaptics()
-            PosterWord(
-                word = selected.word,
-                gone = posterGone,
-                modifier = Modifier.onSizeChanged { posterHeight = it.height.coerceAtLeast(1) }
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                        onClickLabel = "Copy"
-                    ) {
-                        haptics(Haptic.Tick)
-                        copyWord(context, selected.word)
-                    }
-            )
+            // The eyebrow is measured with the word, in the same item: the collapse
+            // follows the first item, so as an item of its own it would snap shut.
+            Column(Modifier.onSizeChanged { posterHeight = it.height.coerceAtLeast(1) }) {
+                if (eyebrow != null) {
+                    Box(Modifier.padding(start = 8.dp, end = 8.dp, top = 8.dp)) { eyebrow() }
+                }
+                PosterWord(
+                    word = selected.word,
+                    gone = posterGone,
+                    modifier = Modifier
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            onClickLabel = "Copy"
+                        ) {
+                            haptics(Haptic.Tick)
+                            copyWord(context, selected.word)
+                        }
+                )
+            }
         }
         item(key = "pronunciation") {
             // Just how to say it, and a button to hear it (offline speech); the
@@ -141,65 +172,129 @@ internal fun DefinitionScreen(
                 Modifier.fillMaxWidth().padding(start = 8.dp, end = 4.dp, top = 8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    selected.pronunciation,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.weight(1f)
-                )
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        selected.pronunciation,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    if (source != null) {
+                        Text(
+                            source,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
                 SpeakButton(selected.word)
             }
             Spacer(Modifier.height(16.dp))
         }
-        sections.forEachIndexed { sectionIndex, section ->
-            item(key = "definition-heading-$sectionIndex") {
+        if (hiddenMeaningPrompt != null) {
+            item(key = "hidden-meaning") {
                 Text(
-                    partOfSpeechLabel(section.part),
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.padding(start = 8.dp, top = if (sectionIndex > 0) 24.dp else 0.dp, bottom = 8.dp).semantics { heading() }
+                    hiddenMeaningPrompt,
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    // Gone at once: fading, it would sit over the meaning rising in.
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp)
                 )
             }
-            val definitions = section.definition.lines().filter { it.isNotBlank() }
-                .map { it.replaceFirst(Regex("^\\d+\\.\\s*"), "") }
-            itemsIndexed(definitions, key = { index, _ -> "sense-$sectionIndex-$index" }) { index, definition ->
-                DefinitionListItem(
-                    body = definition,
-                    index = index,
-                    count = definitions.size,
-                    synonyms = section.synonyms.getOrNull(index).orEmpty(),
-                    antonyms = section.antonyms.getOrNull(index).orEmpty(),
-                    headwords = headwords,
-                    onWordTap = onOpenWord
-                )
-            }
-        }
-        if (examples.isNotEmpty()) {
-            item(key = "examples-heading") {
-                Text(
-                    "Examples",
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.padding(start = 8.dp, top = 24.dp, bottom = 8.dp).semantics { heading() }
-                )
-            }
-            itemsIndexed(examples, key = { index, _ -> "example-$index" }) { index, example ->
-                SegmentedListItem(
-                    shapes = ListItemDefaults.segmentedShapes(index = index, count = examples.size),
-                    colors = ListItemDefaults.segmentedColors(containerColor = DictionarySurfaces.card),
-                    content = {
-                        Text(
-                            example,
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            fontFamily = exampleFont,
-                            fontStyle = FontStyle.Italic
-                        )
-                    }
-                )
-            }
-        }
+        } else meaningItems(sections, examples, exampleFont, headwords, onOpenWord, revealing)
         collapseRoom(listState) { posterHeight }
+    }
+}
+
+/** A word's meaning: definitions by part of speech, each with its thesaurus, then examples. */
+private fun LazyListScope.meaningItems(
+    sections: List<DefinitionPart>,
+    examples: List<String>,
+    exampleFont: FontFamily,
+    headwords: Map<String, String>,
+    onOpenWord: (String) -> Unit,
+    // True just after a hidden meaning is shown: each part rises in, in turn.
+    revealing: () -> Boolean = { false }
+) {
+    var order = 0
+    sections.forEachIndexed { sectionIndex, section ->
+        val headingOrder = order++
+        item(key = "definition-heading-$sectionIndex") {
+            Text(
+                partOfSpeechLabel(section.part),
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.riseIn(headingOrder, revealing)
+                    .padding(start = 8.dp, top = if (sectionIndex > 0) 24.dp else 0.dp, bottom = 8.dp).semantics { heading() }
+            )
+        }
+        val definitions = section.definition.lines().filter { it.isNotBlank() }
+            .map { it.replaceFirst(Regex("^\\d+\\.\\s*"), "") }
+        val firstSenseOrder = order
+        order += definitions.size
+        itemsIndexed(definitions, key = { index, _ -> "sense-$sectionIndex-$index" }) { index, definition ->
+            DefinitionListItem(
+                modifier = Modifier.riseIn(firstSenseOrder + index, revealing),
+                body = definition,
+                index = index,
+                count = definitions.size,
+                synonyms = section.synonyms.getOrNull(index).orEmpty(),
+                antonyms = section.antonyms.getOrNull(index).orEmpty(),
+                headwords = headwords,
+                onWordTap = onOpenWord
+            )
+        }
+    }
+    if (examples.isNotEmpty()) {
+        val examplesOrder = order++
+        item(key = "examples-heading") {
+            Text(
+                "Examples",
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.riseIn(examplesOrder, revealing).padding(start = 8.dp, top = 24.dp, bottom = 8.dp).semantics { heading() }
+            )
+        }
+        itemsIndexed(examples, key = { index, _ -> "example-$index" }) { index, example ->
+            SegmentedListItem(
+                modifier = Modifier.riseIn(examplesOrder + 1 + index, revealing),
+                shapes = ListItemDefaults.segmentedShapes(index = index, count = examples.size),
+                colors = ListItemDefaults.segmentedColors(containerColor = DictionarySurfaces.card),
+                content = {
+                    Text(
+                        example,
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontFamily = exampleFont,
+                        fontStyle = FontStyle.Italic
+                    )
+                }
+            )
+        }
+    }
+}
+
+/** How long after a meaning is shown its parts still rise in as they first appear. */
+private const val MeaningRevealWindowMillis = 600L
+
+/** The gap between one part of a meaning rising in and the next. */
+private const val MeaningRevealStaggerMillis = 45L
+
+/**
+ * One part of a meaning rising into place, [order] parts after the first, while
+ * [revealing] (the moment just after it's shown). Otherwise it's simply there.
+ */
+@Composable
+private fun Modifier.riseIn(order: Int, revealing: () -> Boolean): Modifier {
+    val animate = remember { revealing() }
+    if (!animate) return this
+    val progress = remember { androidx.compose.animation.core.Animatable(0f) }
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        kotlinx.coroutines.delay(order.coerceAtMost(8) * MeaningRevealStaggerMillis)
+        progress.animateTo(1f, androidx.compose.animation.core.spring(dampingRatio = 0.8f, stiffness = 300f))
+    }
+    return graphicsLayer {
+        alpha = progress.value
+        translationY = (1f - progress.value) * 24.dp.toPx()
     }
 }
 
@@ -352,6 +447,7 @@ internal fun androidx.compose.foundation.lazy.grid.LazyGridScope.collapseRoom(
 
 @Composable
 private fun DefinitionListItem(
+    modifier: Modifier = Modifier,
     body: String,
     index: Int,
     count: Int,
@@ -383,6 +479,7 @@ private fun DefinitionListItem(
     val linkUnderline = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f)
     var layout by remember { mutableStateOf<androidx.compose.ui.text.TextLayoutResult?>(null) }
     SegmentedListItem(
+        modifier = modifier,
         shapes = ListItemDefaults.segmentedShapes(index = index, count = count),
         colors = ListItemDefaults.segmentedColors(containerColor = DictionarySurfaces.card),
         content = {
@@ -495,6 +592,13 @@ private fun tappableWords(
  * that opens its entry.
  */
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class, ExperimentalMaterial3ExpressiveApi::class)
+/**
+ * Concentric with the definition card the chips sit in: its rounder (outside)
+ * corners are 28dp (the theme's large shape) and its content is inset 16dp, so
+ * 28 - 16 = 12dp.
+ */
+private val RelatedWordChipShape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp)
+
 @Composable
 internal fun RelatedWords(label: String, words: List<String>, onWordTap: (String) -> Unit) {
     val haptics = rememberAppHaptics()
@@ -515,7 +619,7 @@ internal fun RelatedWords(label: String, words: List<String>, onWordTap: (String
                     onWordTap(word)
                 },
                 label = { Text(word) },
-                shape = MaterialTheme.shapes.small,
+                shape = RelatedWordChipShape,
                 colors = androidx.compose.material3.SuggestionChipDefaults.suggestionChipColors(
                     containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
                 ),

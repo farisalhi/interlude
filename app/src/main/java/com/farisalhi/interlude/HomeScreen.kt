@@ -115,7 +115,8 @@ internal fun DictionaryScreen(
     repository: DictionaryRepository,
     recentStore: RecentSearchStore,
     onOpenDefinition: (Entry) -> Unit,
-    onOpenList: (WordList) -> Unit
+    onOpenList: (WordList) -> Unit,
+    onOpenReview: () -> Unit
 ) {
     var selectedTab by rememberSaveable { mutableStateOf(MainTab.Home) }
     val contentInset = contentHorizontalInset()
@@ -172,9 +173,10 @@ internal fun DictionaryScreen(
         if (uri == null) return@rememberLauncherForActivityResult
         val savedSnapshot = collections.savedWords
         val listsSnapshot = collections.lists
+        val reviewSnapshot = collections.reviewRecords
         scope.launch {
             val written = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                writeBackup(importContext, uri, savedSnapshot, listsSnapshot)
+                writeBackup(importContext, uri, savedSnapshot, listsSnapshot, reviewSnapshot)
             }
             val message = if (written) exportSummaryMessage(listsSnapshot.size, savedSnapshot.size) else "Couldn't save the backup"
             snackbarHostState.currentSnackbarData?.dismiss()
@@ -404,6 +406,22 @@ internal fun DictionaryScreen(
                             ListsEmptyState(onCreateList = { showCreateList = true }, modifier = Modifier.animateItem())
                         }
                     } else {
+                        // Only there when words are due: nothing to review, nothing to see.
+                        val reviewCount = collections.reviewDueCount()
+                        if (reviewCount > 0) {
+                            item(key = "review", span = fullLine) {
+                                ReviewTile(
+                                    count = reviewCount,
+                                    onClick = {
+                                        appHaptics(Haptic.Tick)
+                                        onOpenReview()
+                                    },
+                                    // Clear of the collapsed bar as Saved lists' heading is (its 12dp),
+                                    // and that heading's own padding makes up the gap below.
+                                    modifier = Modifier.animateItem().padding(top = 12.dp, bottom = 4.dp)
+                                )
+                            }
+                        }
                         item(key = "lists-heading", span = fullLine) {
                             // Where Clear sits on Home: switches grid and list.
                             SectionHeader("Saved lists") {
@@ -769,6 +787,10 @@ private fun importSummaryMessage(summary: ImportSummary): String {
         else -> "Imported ${parts[0]} and ${parts[1]}"
     }
     val updated = summary.updatedLists.takeIf { it > 0 }?.let { "added words to ${count(it, "list", "lists")}" }
+    // Said only when it's all that changed: alongside new words, it goes without saying.
+    if (added == null && updated == null) {
+        return "Restored review progress for ${count(summary.reviewProgress, "word", "words")}"
+    }
     return listOfNotNull(added, updated).joinToString(", ").replaceFirstChar { it.uppercase() }
 }
 

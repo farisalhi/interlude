@@ -41,6 +41,11 @@ class MainActivity : ComponentActivity() {
                         if (lifecycle.currentState == Lifecycle.State.RESUMED) {
                             startActivity(Intent(this, WordListActivity::class.java).putExtra("listId", list.id))
                         }
+                    },
+                    onOpenReview = {
+                        if (lifecycle.currentState == Lifecycle.State.RESUMED) {
+                            startActivity(Intent(this, ReviewActivity::class.java))
+                        }
                     }
                 )
             }

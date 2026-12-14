@@ -61,16 +61,7 @@ class DefinitionActivity : ComponentActivity() {
                         historyOrigin = origin,
                         onJumpBack = { steps -> DefinitionTrail.jumpTo(depth - steps) },
                     resolveWords = { repository.resolveWords(it) },
-                        bookmarkAction = {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                WebSearchButton(selected.word)
-                                BookmarkListMenu(
-                                    word = selected.word,
-                                    collections = collections,
-                                    modifier = Modifier.padding(end = 16.dp)
-                                )
-                            }
-                        },
+                        bookmarkAction = { DefinitionActions(selected.word, collections) },
                         onBack = {
                             if (lifecycle.currentState == Lifecycle.State.RESUMED) {
                                 onBackPressedDispatcher.onBackPressed()
@@ -102,6 +93,19 @@ class DefinitionActivity : ComponentActivity() {
     override fun onDestroy() {
         DefinitionTrail.unregister(this)
         super.onDestroy()
+    }
+}
+
+/** A definition's top bar buttons: search the web (while online), and save to lists. */
+@androidx.compose.runtime.Composable
+internal fun DefinitionActions(word: String, collections: WordCollections) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        WebSearchButton(word)
+        BookmarkListMenu(
+            word = word,
+            collections = collections,
+            modifier = Modifier.padding(end = 16.dp)
+        )
     }
 }
 

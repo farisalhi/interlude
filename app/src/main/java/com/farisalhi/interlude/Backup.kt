@@ -24,11 +24,14 @@ import androidx.compose.ui.unit.dp
  *     "lists": [
  *       { "id": "...", "name": "Middlemarch", "subtitle": "George Eliot",
  *         "description": "", "words": ["ardent", ...], "theme": -14776258, "font": null }
- *     ]
+ *     ],
+ *     "review": { "ardent": { "box": 2, "due": "2026-12-21" }, ... }
  *   }
  *
  * Only "format", and each list's "name", are required. Importing merges: nothing
- * already in the app is removed or reordered.
+ * already in the app is removed or reordered. "review" is each word's place in
+ * Review (Review.kt), its due day written as a date so the file stays readable;
+ * it was added without a version bump, since older versions just skip it.
  */
 
 internal const val BackupFormat = "interlude-backup"
@@ -37,11 +40,21 @@ private const val BackupVersion = 1
 /** Large enough for tens of thousands of words; a guard against picking the wrong file. */
 private const val MaxBackupBytes = 5 * 1024 * 1024
 
-internal class BackupContents(val savedWords: List<String>, val lists: List<WordList>)
+internal class BackupContents(
+    val savedWords: List<String>,
+    val lists: List<WordList>,
+    val review: Map<String, ReviewRecord> = emptyMap()
+)
 
 /** What an import added, for the message shown afterwards. */
-internal data class ImportSummary(val newLists: Int, val updatedLists: Int, val newSavedWords: Int) {
-    val changedNothing get() = newLists == 0 && updatedLists == 0 && newSavedWords == 0
+internal data class ImportSummary(
+    val newLists: Int,
+    val updatedLists: Int,
+    val newSavedWords: Int,
+    /** Words whose review progress the backup moved on (or gave them, if they had none). */
+    val reviewProgress: Int = 0
+) {
+    val changedNothing get() = newLists == 0 && updatedLists == 0 && newSavedWords == 0 && reviewProgress == 0
 }
 
 /** Reads and parses a backup the user picked; null if it isn't one this version understands. */
@@ -54,8 +67,8 @@ internal fun readBackup(context: Context, uri: Uri): BackupContents? = runCatchi
     parseBackup(bytes.toString(Charsets.UTF_8))
 }.getOrNull()
 
-/** A backup of [savedWords] and [lists], as the JSON [parseBackup] reads. */
-internal fun backupJson(savedWords: List<String>, lists: List<WordList>): String {
+/** A backup of [savedWords], [lists] and their [review] progress, as the JSON [parseBackup] reads. */
+internal fun backupJson(savedWords: List<String>, lists: List<WordList>, review: Map<String, ReviewRecord> = emptyMap()): String {
     val root = JSONObject()
         .put("format", BackupFormat)
         .put("version", BackupVersion)
@@ -74,14 +87,27 @@ internal fun backupJson(savedWords: List<String>, lists: List<WordList>): String
                     })
             }
         })
+        .put("review", JSONObject().apply {
+            for ((word, record) in review) {
+                put(word, JSONObject()
+                    .put("box", record.box)
+                    .put("due", java.time.LocalDate.ofEpochDay(record.dueDay).toString()))
+            }
+        })
     return root.toString(2)
 }
 
 /** Writes a backup to a file the user chose; false if it couldn't be written. */
-internal fun writeBackup(context: Context, uri: Uri, savedWords: List<String>, lists: List<WordList>): Boolean = runCatching {
+internal fun writeBackup(
+    context: Context,
+    uri: Uri,
+    savedWords: List<String>,
+    lists: List<WordList>,
+    review: Map<String, ReviewRecord>
+): Boolean = runCatching {
     // "wt" truncates, so saving over an older, longer backup leaves no trailing bytes.
     context.contentResolver.openOutputStream(uri, "wt")?.use { output ->
-        output.write(backupJson(savedWords, lists).toByteArray(Charsets.UTF_8))
+        output.write(backupJson(savedWords, lists, review).toByteArray(Charsets.UTF_8))
     } != null
 }.getOrDefault(false)
 
@@ -109,7 +135,20 @@ internal fun parseBackup(text: String): BackupContents? {
             )
         }
     }.orEmpty()
-    return BackupContents(savedWords, lists)
+    return BackupContents(savedWords, lists, root.optJSONObject("review").reviewRecords())
+}
+
+/** Review progress from a backup; a word with a box or date that doesn't make sense is skipped. */
+private fun JSONObject?.reviewRecords(): Map<String, ReviewRecord> {
+    if (this == null) return emptyMap()
+    return keys().asSequence().mapNotNull { key ->
+        val word = key.trim().takeIf { it.isNotEmpty() } ?: return@mapNotNull null
+        val record = optJSONObject(key) ?: return@mapNotNull null
+        val box = record.optInt("box", -1).takeIf { it >= 0 }?.coerceAtMost(ReviewGapsDays.lastIndex) ?: return@mapNotNull null
+        val due = runCatching { java.time.LocalDate.parse(record.optString("due")).toEpochDay() }.getOrNull()
+            ?: return@mapNotNull null
+        word to ReviewRecord(box, due)
+    }.toMap()
 }
 
 /** Distinct, trimmed, non-blank strings, in order. */
@@ -149,7 +188,7 @@ internal fun BackupSheet(onDismiss: () -> Unit, onExport: () -> Unit, onImport: 
                     .semantics { heading() }
             )
             val rows = listOf(
-                Triple(androidx.compose.material.icons.Icons.Rounded.SaveAlt, "Export backup", "Save your lists and saved words to a file") to onExport,
+                Triple(androidx.compose.material.icons.Icons.Rounded.SaveAlt, "Export backup", "Save your lists, saved words and review progress to a file") to onExport,
                 Triple(androidx.compose.material.icons.Icons.Rounded.FileOpen, "Import backup", "Add lists and saved words from a backup file. Nothing is removed.") to onImport
             )
             rows.forEachIndexed { index, (row, onClick) ->
