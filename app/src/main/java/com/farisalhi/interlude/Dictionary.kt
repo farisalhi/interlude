@@ -5,6 +5,8 @@ import android.database.sqlite.SQLiteDatabase
 import androidx.compose.foundation.layout.size
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.FileOutputStream
 
@@ -41,11 +43,10 @@ internal class RecentSearchStore(context: Context) {
 }
 
 internal class DictionaryRepository(private val context: Context) {
-    private var database: SQLiteDatabase? = null
     private val databaseVersion = 8
 
     private suspend fun open(): SQLiteDatabase = withContext(Dispatchers.IO) {
-        database ?: run {
+        sharedDatabase ?: opening.withLock { sharedDatabase ?: run {
             val target = context.getDatabasePath("dictionary.db")
             val versionPreferences = context.getSharedPreferences("dictionary_database", Context.MODE_PRIVATE)
             if (!target.exists() || versionPreferences.getInt("version", 0) != databaseVersion) {
@@ -54,8 +55,13 @@ internal class DictionaryRepository(private val context: Context) {
                 context.assets.open("dictionary.db").use { input -> FileOutputStream(target).use { output -> input.copyTo(output) } }
                 versionPreferences.edit().putInt("version", databaseVersion).apply()
             }
-            SQLiteDatabase.openDatabase(target.path, null, SQLiteDatabase.OPEN_READONLY).also { database = it }
-        }
+            SQLiteDatabase.openDatabase(target.path, null, SQLiteDatabase.OPEN_READONLY).also { sharedDatabase = it }
+        } }
+    }
+
+    /** Opens the dictionary ahead of the first lookup (and, after an update, copies it into place). */
+    suspend fun warmUp() {
+        open()
     }
 
     suspend fun count(): Int = withContext(Dispatchers.IO) {
@@ -82,6 +88,15 @@ internal class DictionaryRepository(private val context: Context) {
         }
         words.flatMap { grouped[key(it)].orEmpty() }
     }
+
+    /** Looks up a list's words as it's opened, for its page to have from its first frame. */
+    suspend fun prefetchList(words: List<String>) {
+        prefetchedList = words to lookupWords(words, matchCase = true)
+    }
+
+    /** What [prefetchList] found, if it was for these [words]; otherwise nothing yet. */
+    fun prefetchedList(words: List<String>): List<Entry> =
+        prefetchedList?.takeIf { it.first == words }?.second.orEmpty()
 
     suspend fun lookupExact(word: String): Entry? = lookupWords(listOf(word)).firstOrNull()
 
@@ -172,6 +187,16 @@ internal class DictionaryRepository(private val context: Context) {
     }
 
     private companion object {
+        // One connection for the whole app, kept open: every page has its own
+        // repository, and opening the file again would hold back its first words.
+        @Volatile
+        var sharedDatabase: SQLiteDatabase? = null
+        val opening = Mutex()
+
+        // The last list opened: handed from the page that opens it to the list's own.
+        @Volatile
+        var prefetchedList: Pair<List<String>, List<Entry>>? = null
+
         // Read once, on the first misspelling, and shared by every page's repository.
         @Volatile
         var sharedSpellings: List<Spelling>? = null

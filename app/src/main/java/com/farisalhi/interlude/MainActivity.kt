@@ -7,8 +7,17 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.remember
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
+
+/** The longest a tapped list waits for its words before opening without them. */
+private const val ListPrefetchMillis = 100L
 
 class MainActivity : ComponentActivity() {
+    private var openingList: Job? = null
+
     override fun onResume() {
         super.onResume()
         DefinitionTrail.arrived(0)
@@ -38,8 +47,14 @@ class MainActivity : ComponentActivity() {
                         }
                     },
                     onOpenList = { list ->
-                        if (lifecycle.currentState == Lifecycle.State.RESUMED) {
-                            startActivity(Intent(this, WordListActivity::class.java).putExtra("listId", list.id))
+                        if (openingList?.isActive != true) openingList = lifecycleScope.launch {
+                            // A few milliseconds, so the page opens with its words on it. If
+                            // it's ever slower, the page opens anyway and they follow.
+                            val words = lifecycleScope.launch { repository.prefetchList(list.words) }
+                            withTimeoutOrNull(ListPrefetchMillis) { words.join() }
+                            if (lifecycle.currentState == Lifecycle.State.RESUMED) {
+                                startActivity(Intent(this@MainActivity, WordListActivity::class.java).putExtra("listId", list.id))
+                            }
                         }
                     },
                     onOpenReview = {

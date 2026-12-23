@@ -98,7 +98,10 @@ internal fun DefinitionScreen(
     hiddenMeaningPrompt: String? = null,
     // A bar floating over the bottom of the page (Review's answer buttons), as
     // DictionaryDetailScaffold takes it.
-    bottomBar: Dp = 0.dp
+    bottomBar: Dp = 0.dp,
+    // Moves everything about the word, but not the bars or the eyebrow, which stay
+    // put as Review turns from one card to the next.
+    contentMotion: Modifier = Modifier
 ) {
     val sections = remember(selected) { selected.definitionSections() }
     // When a hidden meaning is shown, the moment it was, so its parts can rise in
@@ -153,7 +156,7 @@ internal fun DefinitionScreen(
                 PosterWord(
                     word = selected.word,
                     gone = posterGone,
-                    modifier = Modifier
+                    modifier = contentMotion
                         .clickable(
                             interactionSource = remember { MutableInteractionSource() },
                             indication = null,
@@ -169,7 +172,7 @@ internal fun DefinitionScreen(
             // Just how to say it, and a button to hear it (offline speech); the
             // definitions below are the point of the page.
             Row(
-                Modifier.fillMaxWidth().padding(start = 8.dp, end = 4.dp, top = 8.dp),
+                contentMotion.fillMaxWidth().padding(start = 8.dp, end = 4.dp, top = 8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(Modifier.weight(1f)) {
@@ -197,10 +200,10 @@ internal fun DefinitionScreen(
                     style = MaterialTheme.typography.bodyLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     // Gone at once: fading, it would sit over the meaning rising in.
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp)
+                    modifier = contentMotion.padding(horizontal = 8.dp, vertical = 8.dp)
                 )
             }
-        } else meaningItems(sections, examples, exampleFont, headwords, onOpenWord, revealing)
+        } else meaningItems(sections, examples, exampleFont, headwords, onOpenWord, contentMotion, revealing)
         collapseRoom(listState) { posterHeight }
     }
 }
@@ -212,6 +215,7 @@ private fun LazyListScope.meaningItems(
     exampleFont: FontFamily,
     headwords: Map<String, String>,
     onOpenWord: (String) -> Unit,
+    motion: Modifier,
     // True just after a hidden meaning is shown: each part rises in, in turn.
     revealing: () -> Boolean = { false }
 ) {
@@ -223,7 +227,7 @@ private fun LazyListScope.meaningItems(
                 partOfSpeechLabel(section.part),
                 style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.riseIn(headingOrder, revealing)
+                modifier = motion.riseIn(headingOrder, revealing)
                     .padding(start = 8.dp, top = if (sectionIndex > 0) 24.dp else 0.dp, bottom = 8.dp).semantics { heading() }
             )
         }
@@ -233,7 +237,7 @@ private fun LazyListScope.meaningItems(
         order += definitions.size
         itemsIndexed(definitions, key = { index, _ -> "sense-$sectionIndex-$index" }) { index, definition ->
             DefinitionListItem(
-                modifier = Modifier.riseIn(firstSenseOrder + index, revealing),
+                modifier = motion.riseIn(firstSenseOrder + index, revealing),
                 body = definition,
                 index = index,
                 count = definitions.size,
@@ -251,12 +255,12 @@ private fun LazyListScope.meaningItems(
                 "Examples",
                 style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.riseIn(examplesOrder, revealing).padding(start = 8.dp, top = 24.dp, bottom = 8.dp).semantics { heading() }
+                modifier = motion.riseIn(examplesOrder, revealing).padding(start = 8.dp, top = 24.dp, bottom = 8.dp).semantics { heading() }
             )
         }
         itemsIndexed(examples, key = { index, _ -> "example-$index" }) { index, example ->
             SegmentedListItem(
-                modifier = Modifier.riseIn(examplesOrder + 1 + index, revealing),
+                modifier = motion.riseIn(examplesOrder + 1 + index, revealing),
                 shapes = ListItemDefaults.segmentedShapes(index = index, count = examples.size),
                 colors = ListItemDefaults.segmentedColors(containerColor = DictionarySurfaces.card),
                 content = {

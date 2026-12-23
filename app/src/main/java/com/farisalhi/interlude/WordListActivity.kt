@@ -73,7 +73,7 @@ class WordListActivity : ComponentActivity() {
                     LaunchedEffect(Unit) { finish() }
                     return@DictionaryTheme
                 }
-                val lookedUp by produceState(emptyList<Entry>(), list.words) {
+                val lookedUp by produceState(repository.prefetchedList(list.words), list.words) {
                     value = repository.lookupWords(list.words, matchCase = true)
                 }
                 // Filtered here too, so a swiped-away word leaves without waiting on the lookup.

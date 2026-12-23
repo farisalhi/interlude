@@ -26,7 +26,7 @@ internal object Warmup {
 
     /**
      * Once [activity] has drawn its first frame, builds what Lists and the first
-     * definition need on a background thread: the poster fonts and each saved
+     * definition need on a background thread: the dictionary, the poster fonts and each saved
      * list's colour scheme. Once per process.
      */
     fun afterFirstFrame(activity: Activity) {
@@ -46,6 +46,8 @@ internal object Warmup {
                 warmed = true
                 Thread({
                     Process.setThreadPriority(Process.THREAD_PRIORITY_BACKGROUND)
+                    // First, as any page may want a word before it wants a font.
+                    runCatching { kotlinx.coroutines.runBlocking { DictionaryRepository(context).warmUp() } }
                     PosterFonts.warmAll()
                     runCatching {
                         val style = ListThemes.systemStyle(context)

@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.FileOpen
@@ -29,6 +30,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -37,6 +39,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
@@ -105,7 +108,19 @@ private fun SettingsScreen(onBack: () -> Unit) {
     }
 
     Box(Modifier.fillMaxSize()) {
-        DictionaryDetailScaffold(title = "Settings", onBack = onBack) {
+        val listState = rememberLazyListState()
+        var headlineHeight by remember { mutableIntStateOf(1) }
+        val headlineGone = posterProgress(listState) { headlineHeight }
+        DictionaryDetailScaffold(
+            title = "Settings",
+            onBack = onBack,
+            listState = listState,
+            collapsedTitleAlpha = { collapsedTitleAlpha(headlineGone()) }
+        ) {
+            // The same headline as Home and Lists, which open this page.
+            item(key = "title") {
+                PageHeadline("Settings", headlineGone, Modifier.onSizeChanged { headlineHeight = it.height.coerceAtLeast(1) })
+            }
             section("Feedback") {
                 item(key = "vibration") {
                     fun toggle() {
@@ -154,6 +169,7 @@ private fun SettingsScreen(onBack: () -> Unit) {
                     SettingRow(Icons.Rounded.Info, "Version", version, index = 1, count = 2)
                 }
             }
+            collapseRoom(listState) { headlineHeight }
         }
         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 8.dp)) {
             RoundedSnackbar(it)

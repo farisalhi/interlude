@@ -288,7 +288,8 @@ internal fun DictionaryScreen(
                             }
                         }
                     }
-                    if (recentEntries.isEmpty()) {
+                    // Only once there are none: while they load, the space stays empty.
+                    if (recentWords.isEmpty()) {
                         item { Box(Modifier.fillMaxWidth().height(180.dp), contentAlignment = Alignment.Center) { Text("Your recent searches\nwill appear here.", color = MaterialTheme.colorScheme.onSurfaceVariant) } }
                     } else {
                         itemsIndexed(recentEntries, key = { _, entry -> entry.word }) { index, entry ->

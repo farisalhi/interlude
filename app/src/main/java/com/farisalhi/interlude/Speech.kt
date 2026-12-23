@@ -103,14 +103,16 @@ internal fun rememberSpeaker(): Speaker {
  */
 @Composable
 internal fun SpeakButton(text: String, modifier: Modifier = Modifier, speaker: Speaker = rememberSpeaker()) {
-    if (!speaker.available) return
     val haptics = rememberAppHaptics()
+    // The engine takes a moment to say it's ready. The button's space is kept for it,
+    // so it fades in beside the text rather than nudging it.
+    androidx.compose.foundation.layout.Box(modifier.size(48.dp)) {
+    androidx.compose.animation.AnimatedVisibility(speaker.available, enter = androidx.compose.animation.fadeIn()) {
     FilledTonalIconButton(
         onClick = {
             haptics(Haptic.Tick)
             if (speaker.speaking) speaker.stop() else speaker.speak(text)
         },
-        modifier = modifier,
         colors = if (speaker.speaking) IconButtonDefaults.filledTonalIconButtonColors(
             containerColor = MaterialTheme.colorScheme.primary,
             contentColor = MaterialTheme.colorScheme.onPrimary
@@ -126,5 +128,7 @@ internal fun SpeakButton(text: String, modifier: Modifier = Modifier, speaker: S
                 modifier = Modifier.size(22.dp)
             )
         }
+    }
+    }
     }
 }

@@ -6,6 +6,9 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutLinearInEasing
+import androidx.compose.animation.core.LinearOutSlowInEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
@@ -100,7 +103,30 @@ class ReviewActivity : ComponentActivity() {
                     value = repository.lookupWords(session, matchCase = true)
                         .groupBy { it.word }.mapValues { it.value.first() }
                 }
-                val word = session.getOrNull(index)
+                // The card on screen. It trails [index] for the moment an answered card takes
+                // to leave; answers and saved state only ever go by [index].
+                var shownIndex by remember { mutableIntStateOf(index) }
+                val turning = shownIndex != index
+                val word = session.getOrNull(shownIndex)
+                // Turning to the next card: 0 at rest, to -1 as one leaves, from 1 as one comes.
+                val turn = remember { Animatable(0f) }
+                val cardMotion = remember {
+                    Modifier.graphicsLayer {
+                        translationX = turn.value * CardTurnDistance.toPx()
+                        alpha = 1f - kotlin.math.abs(turn.value).coerceAtMost(1f)
+                    }
+                }
+                suspend fun turnIn() {
+                    turn.snapTo(1f)
+                    turn.animateTo(0f, tween(CardInMillis, easing = LinearOutSlowInEasing))
+                }
+                LaunchedEffect(index) {
+                    if (shownIndex != index) {
+                        turn.animateTo(-1f, tween(CardOutMillis, easing = FastOutLinearInEasing))
+                        shownIndex = index
+                        turnIn()
+                    } else if (turn.value != 0f) turnIn()
+                }
                 // A word the dictionary doesn't have (not one saved from it) is passed over.
                 LaunchedEffect(word, entries) {
                     if (word != null && entries != null && entries?.get(word) == null) index++
@@ -142,6 +168,7 @@ class ReviewActivity : ComponentActivity() {
                                 },
                                 results = answered.map { it to (it in known) },
                                 learned = learned,
+                                contentMotion = cardMotion,
                                 onBack = onBack,
                                 primary = "Done" to { finish() },
                                 secondary = if (moreDue > 0) "Keep going" to {
@@ -151,6 +178,8 @@ class ReviewActivity : ComponentActivity() {
                                     known = ArrayList()
                                     learned = ArrayList()
                                     revealed = false
+                                    shownIndex = 0
+                                    scope.launch { turnIn() }
                                 } else null
                             )
                         }
@@ -163,9 +192,11 @@ class ReviewActivity : ComponentActivity() {
                                     bookmarkAction = { DefinitionActions(word, collections) },
                                     onBack = onBack,
                                     onOpenWord = { tapped -> openWord(tapped) },
-                                    eyebrow = { ReviewProgress(index + 1, session.size) { progress } },
+                                    eyebrow = { ReviewProgress(shownIndex + 1, session.size) { progress } },
                                     source = reviewSource(word, collections)?.let { "From $it" },
-                                    hiddenMeaningPrompt = if (revealed) null
+                                    contentMotion = cardMotion,
+                                    // An answered card leaves with its meaning still showing.
+                                    hiddenMeaningPrompt = if (revealed || turning) null
                                         else "What does it mean? Think of it, then show the meaning.",
                                     bottomBar = ReviewBarExtent
                                 )
@@ -174,12 +205,16 @@ class ReviewActivity : ComponentActivity() {
                     }
                     if (word != null && entries?.get(word) != null) {
                         ReviewAnswerBar(
-                            revealed = revealed,
-                            onReveal = {
+                            // After the last card there's no next one to close back up for.
+                            revealed = revealed || index >= session.size,
+                            onReveal = reveal@{
+                                if (turning) return@reveal
                                 haptics(Haptic.Rise)
                                 revealed = true
                             },
-                            onAnswer = { knewIt ->
+                            onAnswer = answer@{ knewIt ->
+                                // A second tap as the card leaves isn't an answer to the next one.
+                                if (turning || !revealed) return@answer
                                 haptics(if (knewIt) Haptic.Tick else Haptic.LowTick)
                                 collections.answerReview(word, knewIt)
                                 answered = ArrayList(answered + word)
@@ -201,6 +236,11 @@ class ReviewActivity : ComponentActivity() {
 private fun reviewSource(word: String, collections: WordCollections): String? =
     collections.lists.firstOrNull { word in it.words }?.name
         ?: "Saved words".takeIf { word in collections.savedWords }
+
+// One card giving way to the next: a quick step aside, then the next settles in.
+private val CardTurnDistance = 32.dp
+private const val CardOutMillis = 130
+private const val CardInMillis = 260
 
 // The review's buttons: big, and lifted well off the bottom edge so a thumb
 // reaches them without stretching down to it.
@@ -348,7 +388,8 @@ private fun ReviewMessage(
     primary: Pair<String, () -> Unit>,
     secondary: Pair<String, () -> Unit>? = null,
     results: List<Pair<String, Boolean>> = emptyList(),
-    learned: List<String> = emptyList()
+    learned: List<String> = emptyList(),
+    contentMotion: Modifier = Modifier
 ) {
     val listState = rememberLazyListState()
     var posterHeight by remember { mutableIntStateOf(1) }
@@ -363,11 +404,11 @@ private fun ReviewMessage(
             bottomBar = ReviewBarExtent
         ) {
             item(key = "poster") {
-                PosterWord(word = heading, gone = posterGone, modifier = Modifier.onSizeChanged { posterHeight = it.height.coerceAtLeast(1) })
+                PosterWord(word = heading, gone = posterGone, modifier = contentMotion.onSizeChanged { posterHeight = it.height.coerceAtLeast(1) })
             }
             item(key = "message") {
                 Column(
-                    Modifier.padding(start = 8.dp, end = 8.dp, top = 16.dp),
+                    contentMotion.padding(start = 8.dp, end = 8.dp, top = 16.dp),
                     verticalArrangement = Arrangement.spacedBy(24.dp)
                 ) {
                     Text(body, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
