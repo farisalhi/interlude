@@ -103,12 +103,12 @@ private fun DefineTextSheet(
     val sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
     val lookup by produceState<DefineLookup>(DefineLookup.Loading, query) {
-        val found = lookupCandidates(query).firstNotNullOfOrNull { repository.lookupExact(it) }
+        val found = repository.findEntry(query)
         value = if (found != null) {
             onFound(found)
             DefineLookup.Found(found)
         } else {
-            DefineLookup.Missing(repository.search(query).take(5))
+            DefineLookup.Missing(repository.search(query).entries.take(5))
         }
     }
     fun open(entry: Entry) {

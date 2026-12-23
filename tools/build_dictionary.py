@@ -81,6 +81,9 @@ def usage_matcher(word, forms):
     return re.compile(r"(?<![\w])(?:" + "|".join(patterns) + r")(?![\w])", re.IGNORECASE)
 
 rows = {}
+# Irregular forms and the headwords they belong to ("went" -> "go", "mice" -> "mouse").
+# WordNet leaves out "does", which would otherwise pass for the plural of "doe".
+forms = {("does", "do"): None}
 for path in sorted(src.glob("entries-*.json")):
     data = json.loads(path.read_text(encoding="utf-8"))
     for raw_word, by_pos in data.items():
@@ -116,6 +119,10 @@ for path in sorted(src.glob("entries-*.json")):
                     pronunciations.append(pronunciation_text)
             if definitions:
                 key = word.lower()
+                for form in entry.get("form", []):
+                    form = form.replace("_", " ").strip().lower() if isinstance(form, str) else ""
+                    if form and form != key:
+                        forms.setdefault((form, key))
                 uses_word = usage_matcher(word, entry.get("form", []))
                 example_texts = []
                 for example in examples:
@@ -162,6 +169,23 @@ def compact_section(section):
     return compact
 
 
+def spelling_weight(record, key):
+    """How likely a word is to be the one meant by a misspelling, 0 to 8: words with
+    a pronunciation guide, ordinary words over names, and words with many meanings."""
+    return (
+        (2 if guides.get(key) else 0)
+        + (2 if record["word"] == key else 0)
+        + min(len(record["definitions"]), 4)
+    )
+
+
+# Single words "Did you mean" can offer, small enough for the app to read whole.
+spellings = [
+    (record["word"], spelling_weight(record, key))
+    for key, record in rows.items()
+    if len(key) >= 3 and re.fullmatch(r"[^\W\d_]+(?:['\-][^\W\d_]+)*", key)
+]
+
 rows = {
     key: (
         record["word"],
@@ -186,7 +210,11 @@ db.execute("CREATE TABLE entries (word TEXT NOT NULL, word_lc TEXT NOT NULL, par
 db.executemany("INSERT INTO entries(word, word_lc, part, definition, example, pronunciation, sections, pronunciation_guide) VALUES (?, ?, ?, ?, ?, ?, ?, ?)", rows.values())
 db.execute("CREATE INDEX entries_word_lc ON entries(word_lc)")
 db.execute("CREATE INDEX entries_word ON entries(word)")
-db.execute("PRAGMA user_version=7")
+db.execute("CREATE TABLE forms (form TEXT NOT NULL, word_lc TEXT NOT NULL, PRIMARY KEY (form, word_lc)) WITHOUT ROWID")
+db.executemany("INSERT INTO forms(form, word_lc) VALUES (?, ?)", forms)
+db.execute("CREATE TABLE spellings (word TEXT NOT NULL, weight INTEGER NOT NULL)")
+db.executemany("INSERT INTO spellings(word, weight) VALUES (?, ?)", spellings)
+db.execute("PRAGMA user_version=8")
 db.commit()
 db.close()
 print(f"Wrote {len(rows):,} entries to {out} ({out.stat().st_size:,} bytes)")

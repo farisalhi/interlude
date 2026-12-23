@@ -20,6 +20,8 @@ Interlude takes its colours from your wallpaper (Material You). These screenshot
 ## Features
 
 - **Over 150,000 entries** from Open English WordNet, stored on the device.
+- **Forgiving search:** "went" finds *go*, "mice" finds *mouse*, and a misspelling
+  gets a few "Did you mean" suggestions.
 - **Pronunciation guides** (approximate US respellings from CMUdict) and spoken
   pronunciation through the phone's own text-to-speech engine.
 - **Thesaurus:** synonyms and antonyms under each meaning, each one a tap away.

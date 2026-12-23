@@ -76,6 +76,8 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.unit.dp
@@ -121,7 +123,7 @@ internal fun SearchScreen(
     val scope = rememberCoroutineScope()
     var recentWords by remember { mutableStateOf(recentStore.load()) }
     var recentEntries by remember { mutableStateOf(initialRecents) }
-    var searchResult by remember { mutableStateOf(SearchResultsState("", emptyList())) }
+    var searchResult by remember { mutableStateOf(SearchResultsState("", SearchResults())) }
     val context = LocalContext.current
     val searchPreferences = remember { context.getSharedPreferences("search", Context.MODE_PRIVATE) }
     // The last tab used is where search opens next time.
@@ -143,8 +145,10 @@ internal fun SearchScreen(
     val searching = searchResult.query != query
     // While the next query's results load, the last ones stay up rather than
     // the rows blinking out on every keystroke.
-    val suggestions = if (query.isBlank()) emptyList() else searchResult.entries
+    val suggestions = if (query.isBlank()) emptyList() else searchResult.results.entries
     val entries = if (query.isBlank()) recentEntries else suggestions
+    // Nothing matched: these are words spelled like it, offered under "Did you mean".
+    val guessing = query.isNotBlank() && searchResult.results.guesses
     LaunchedEffect(Unit) {
         // Focus as soon as the search field has had its first frame. The keyboard
         // opens alongside the circular reveal instead of waiting for it to end.
@@ -167,7 +171,7 @@ internal fun SearchScreen(
     LaunchedEffect(query) {
         searchResult = SearchResultsState(
             query,
-            if (query.isBlank()) emptyList() else repository.search(query)
+            if (query.isBlank()) SearchResults() else repository.search(query)
         )
     }
     LaunchedEffect(searchResult, mode) {
@@ -175,7 +179,7 @@ internal fun SearchScreen(
         val result = searchResult
         thesaurusResult = ThesaurusResultsState(
             result.query,
-            kotlinx.coroutines.withContext(Dispatchers.Default) { thesaurusEntries(result.query, result.entries) }
+            kotlinx.coroutines.withContext(Dispatchers.Default) { thesaurusEntries(result.query, result.results.entries) }
         )
     }
     // In the thesaurus, tapping a word looks it up in place; start it at the top.
@@ -324,8 +328,9 @@ internal fun SearchScreen(
             return
         }
         scope.launch {
-            val result = suggestions.takeIf { !searching }?.firstOrNull()
-                ?: repository.search(submittedQuery).firstOrNull()
+            // A guess is never opened (or, while reading, saved) without being chosen.
+            val results = if (searching) repository.search(submittedQuery) else searchResult.results
+            val result = results.entries.firstOrNull().takeIf { !results.guesses }
             if (query != submittedQuery || result == null) return@launch
             if (onSubmit != null) {
                 onSubmit(result)
@@ -470,7 +475,20 @@ internal fun SearchScreen(
                     )
                 }
             } else {
-                val best = entries.firstOrNull()?.takeIf { bestMatch != null }
+                // Emitted first, so in this bottom-up list it sits by the search bar, as
+                // Recent searches does, with the best guess just above it.
+                if (guessing) item(key = "did-you-mean") {
+                    Text(
+                        "Did you mean",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.animateItem()
+                            .graphicsLayer { alpha = 1f - resultsExit.value }
+                            .padding(horizontal = 8.dp, vertical = 8.dp)
+                            .semantics { heading() }
+                    )
+                }
+                val best = entries.firstOrNull()?.takeIf { bestMatch != null && !guessing }
                 if (best != null) {
                     item(key = "best:${best.word}") {
                         Box(
@@ -610,7 +628,7 @@ internal const val ReturnTransitionMillis = 350L
 
 private const val ResultsExitMillis = 200
 
-private data class SearchResultsState(val query: String, val entries: List<Entry>)
+private data class SearchResultsState(val query: String, val results: SearchResults)
 
 @Composable
 internal fun DictionaryEntryRow(
