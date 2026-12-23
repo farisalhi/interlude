@@ -95,6 +95,8 @@ internal fun SearchScreen(
     // Home's already-loaded recents, so the list is built in the first frame,
     // hidden behind the FAB, rather than mid-animation when a fresh lookup lands.
     initialRecents: List<Entry> = emptyList(),
+    // Told when a recent search is removed here (or put back), for Home's own list.
+    onRecentsChange: () -> Unit = {},
     modifier: Modifier = Modifier,
     contentBlur: () -> Float = { 0f },
     // Overrides the field's hint (reading mode names the list words go to).
@@ -159,6 +161,26 @@ internal fun SearchScreen(
     // New recents join the list once it's back on screen (see WordHistory.kt).
     val shownRecents = rememberArrivals(recentWords, ready = query.isBlank())
     val recentKeys = rememberRecentKeys(recentEntries.map { it.word })
+    val snackbarHostState = remember { androidx.compose.material3.SnackbarHostState() }
+    // Swiping a recent search away works as it does on Home, with Undo.
+    fun removeRecent(word: String) {
+        val index = recentWords.indexOfFirst { it.equals(word, ignoreCase = true) }
+        if (index < 0) return
+        recentStore.remove(word)
+        recentWords = recentStore.load()
+        onRecentsChange()
+        scope.launch {
+            snackbarHostState.currentSnackbarData?.dismiss()
+            val result = snackbarHostState.showSnackbar(
+                "Removed “$word”", actionLabel = "Undo", duration = androidx.compose.material3.SnackbarDuration.Short
+            )
+            if (result == androidx.compose.material3.SnackbarResult.ActionPerformed) {
+                recentStore.restore(word, index)
+                recentWords = recentStore.load()
+                onRecentsChange()
+            }
+        }
+    }
     LaunchedEffect(shownRecents) {
         val newest = recentEntries.firstOrNull()?.word
         recentEntries = repository.lookupWords(shownRecents)
@@ -438,7 +460,8 @@ internal fun SearchScreen(
                     itemKey = recentKeys,
                     onOpen = { entry ->
                         if (mode == SearchMode.Thesaurus) lookUpInThesaurus(entry.word) else openDefinition(entry)
-                    }
+                    },
+                    onRemove = { entry -> removeRecent(entry.word) }
                 )
             } else if (mode == SearchMode.Thesaurus) {
                 val results = thesaurusResult.takeIf { it.query == query }?.entries
@@ -581,6 +604,12 @@ internal fun SearchScreen(
                 // )
             }
         }
+        // Above the search bar, and the keyboard under it.
+        androidx.compose.material3.SnackbarHost(
+            snackbarHostState,
+            modifier = Modifier.align(Alignment.BottomCenter).windowInsetsPadding(footerInsets)
+                .padding(bottom = SearchBarDockHeight)
+        ) { RoundedSnackbar(it) }
         }
     }
 }

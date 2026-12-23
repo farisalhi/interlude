@@ -124,7 +124,9 @@ internal fun rememberRecentKeys(words: List<String>): (Entry) -> Any {
     val previous = remember { arrayOf(words) }
     if (words != previous[0]) {
         val front = words.firstOrNull()
-        if (front != null && front != previous[0].firstOrNull() && front in previous[0]) {
+        val oldFront = previous[0].firstOrNull()
+        // Not when the word before it was removed: then it's first without having moved.
+        if (front != null && front != oldFront && front in previous[0] && oldFront in words) {
             generations[front] = (generations[front] ?: 0) + 1
         }
         previous[0] = words

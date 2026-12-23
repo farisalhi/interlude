@@ -1,5 +1,23 @@
 package com.farisalhi.interlude
 
+import kotlinx.coroutines.launch
+import kotlin.math.abs
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.animate
+import androidx.compose.runtime.mutableFloatStateOf
+import kotlinx.coroutines.Job
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.layout.layout
 import androidx.compose.foundation.layout.Arrangement
@@ -114,15 +132,66 @@ internal class ToolbarTones(val container: Color, val selected: Color, val onSel
  * pill a step darker than it (Pixel's selected-indicator colour), rather than a
  * heavy dark primary one.
  */
-/** M3's standard snackbar, with the larger rounded corners of the app's other floating surfaces. */
+/**
+ * M3's standard snackbar, with the larger rounded corners of the app's other floating
+ * surfaces. Swiped either way, it goes at once instead of waiting out its time; that
+ * only puts the message away, and never undoes what it's about. (Screen readers get
+ * a dismiss action from SnackbarHost.)
+ */
 @Composable
 internal fun RoundedSnackbar(data: androidx.compose.material3.SnackbarData) {
+    val haptics = rememberAppHaptics()
+    // Moved straight from the drag, not through a coroutine: letting go is judged by
+    // where the snackbar is, so it can't be lagging behind the finger.
+    var offset by remember(data) { mutableFloatStateOf(0f) }
+    var settling by remember(data) { mutableStateOf<Job?>(null) }
+    val scope = rememberCoroutineScope()
+    var width by remember { mutableIntStateOf(1) }
+    var dismissed by remember(data) { mutableStateOf(false) }
+    val flingVelocity = with(LocalDensity.current) { SnackbarFlingVelocity.toPx() }
     androidx.compose.material3.Snackbar(
         snackbarData = data,
-        modifier = Modifier.padding(12.dp),
+        modifier = Modifier
+            .onSizeChanged { width = it.width.coerceAtLeast(1) }
+            .draggable(
+                orientation = Orientation.Horizontal,
+                enabled = !dismissed,
+                state = rememberDraggableState { delta -> offset += delta },
+                onDragStarted = { settling?.cancel() },
+                onDragStopped = { velocity ->
+                    val far = abs(offset) > width * SnackbarDismissFraction
+                    // A flick counts only the way it's already going, so flicking back keeps it.
+                    val flung = abs(velocity) > flingVelocity && velocity * offset > 0f
+                    val keptByFlick = abs(velocity) > flingVelocity && velocity * offset < 0f
+                    if ((far || flung) && !keptByFlick) {
+                        dismissed = true
+                        haptics(Haptic.LowTick)
+                        val end = if (offset > 0f) width.toFloat() else -width.toFloat()
+                        settling = scope.launch {
+                            animate(offset, end, velocity, tween(150)) { value, _ -> offset = value }
+                            data.dismiss()
+                        }
+                    } else {
+                        settling = scope.launch {
+                            animate(offset, 0f, velocity, spring(dampingRatio = 0.8f, stiffness = 500f)) { value, _ -> offset = value }
+                        }
+                    }
+                }
+            )
+            .graphicsLayer {
+                translationX = offset
+                alpha = 1f - (abs(offset) / width).coerceIn(0f, 1f)
+                // Fades the shadow along with it, rather than clipping it off.
+                compositingStrategy = CompositingStrategy.ModulateAlpha
+            }
+            .padding(12.dp),
         shape = MaterialTheme.shapes.large
     )
 }
+
+/** How much of its width a snackbar is pulled before letting go dismisses it. */
+private const val SnackbarDismissFraction = 0.3f
+private val SnackbarFlingVelocity = 600.dp
 
 @Composable
 internal fun rememberToolbarTones(): ToolbarTones {

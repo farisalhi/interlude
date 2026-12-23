@@ -619,6 +619,7 @@ internal fun DictionaryScreen(
             repository = repository,
             recentStore = recentStore,
             initialRecents = recentEntries,
+            onRecentsChange = { recentWords = recentStore.load() },
             // Reading mode's card, minus the saving: its bookmark is Saved words',
             // used by hand, and opening a word saves nothing.
             bestMatch = { entry, open ->
