@@ -4,13 +4,6 @@ import android.content.Context
 import android.net.Uri
 import org.json.JSONArray
 import org.json.JSONObject
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material.icons.rounded.FileOpen
-import androidx.compose.material.icons.rounded.SaveAlt
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.unit.dp
 
 /*
  * Backups: saved words and lists in one JSON file, so they can move between
@@ -168,49 +161,29 @@ private fun java.io.InputStream.readNBytesCompat(limit: Int): ByteArray {
     return output.toByteArray()
 }
 
-/**
- * Lists' backup sheet, opened from the cog on the Lists page: Export and Import as
- * a short list, each with an icon and a line on what it does.
- */
-@androidx.compose.runtime.Composable
-@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class, androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
-internal fun BackupSheet(onDismiss: () -> Unit, onExport: () -> Unit, onImport: () -> Unit) {
-    androidx.compose.material3.ModalBottomSheet(onDismissRequest = onDismiss) {
-        androidx.compose.foundation.layout.Column(
-            androidx.compose.ui.Modifier.fillMaxWidth()
-                .padding(start = 16.dp, end = 16.dp, bottom = 32.dp),
-            verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(androidx.compose.material3.ListItemDefaults.SegmentedGap)
-        ) {
-            androidx.compose.material3.Text(
-                "Backup",
-                style = androidx.compose.material3.MaterialTheme.typography.headlineSmall,
-                modifier = androidx.compose.ui.Modifier.padding(start = 8.dp, bottom = 16.dp)
-                    .semantics { heading() }
-            )
-            val rows = listOf(
-                Triple(androidx.compose.material.icons.Icons.Rounded.SaveAlt, "Export backup", "Save your lists, saved words and review progress to a file") to onExport,
-                Triple(androidx.compose.material.icons.Icons.Rounded.FileOpen, "Import backup", "Add lists and saved words from a backup file. Nothing is removed.") to onImport
-            )
-            rows.forEachIndexed { index, (row, onClick) ->
-                val (icon, title, description) = row
-                androidx.compose.material3.SegmentedListItem(
-                    onClick = onClick,
-                    shapes = androidx.compose.material3.ListItemDefaults.segmentedShapes(index = index, count = rows.size),
-                    colors = androidx.compose.material3.ListItemDefaults.segmentedColors(containerColor = DictionarySurfaces.card),
-                    leadingContent = {
-                        androidx.compose.material3.Icon(icon, contentDescription = null, tint = androidx.compose.material3.MaterialTheme.colorScheme.primary)
-                    },
-                    supportingContent = {
-                        androidx.compose.material3.Text(
-                            description,
-                            style = androidx.compose.material3.MaterialTheme.typography.bodyMedium,
-                            color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    },
-                    content = { androidx.compose.material3.Text(title, style = androidx.compose.material3.MaterialTheme.typography.titleMedium) },
-                    modifier = androidx.compose.ui.Modifier.fillMaxWidth()
-                )
-            }
-        }
+/** "Imported 3 lists and 7 saved words", or why nothing changed. */
+internal fun importSummaryMessage(summary: ImportSummary): String {
+    if (summary.changedNothing) return "Everything in that backup is already here"
+    fun count(n: Int, one: String, many: String) = if (n == 1) "1 $one" else "$n $many"
+    val parts = buildList {
+        if (summary.newLists > 0) add(count(summary.newLists, "list", "lists"))
+        if (summary.newSavedWords > 0) add(count(summary.newSavedWords, "saved word", "saved words"))
     }
+    val added = when (parts.size) {
+        0 -> null
+        1 -> "Imported ${parts[0]}"
+        else -> "Imported ${parts[0]} and ${parts[1]}"
+    }
+    val updated = summary.updatedLists.takeIf { it > 0 }?.let { "added words to ${count(it, "list", "lists")}" }
+    // Said only when it's all that changed: alongside new words, it goes without saying.
+    if (added == null && updated == null) {
+        return "Restored review progress for ${count(summary.reviewProgress, "word", "words")}"
+    }
+    return listOfNotNull(added, updated).joinToString(", ").replaceFirstChar { it.uppercase() }
+}
+
+/** "Backed up 5 lists and 7 saved words". */
+internal fun exportSummaryMessage(lists: Int, savedWords: Int): String {
+    fun count(n: Int, one: String, many: String) = if (n == 1) "1 $one" else "$n $many"
+    return "Backed up ${count(lists, "list", "lists")} and ${count(savedWords, "saved word", "saved words")}"
 }

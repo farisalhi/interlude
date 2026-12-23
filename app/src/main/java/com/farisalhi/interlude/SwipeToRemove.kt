@@ -26,6 +26,9 @@ import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 
@@ -46,7 +49,8 @@ import kotlinx.coroutines.launch
  * (on Home, switching to Lists).
  *
  * [color] is the band's and circle's, [contentColor] the bin's; both default to
- * the theme's error pair. Haptics: a firm tick at the threshold, a softer one if
+ * the theme's error pair. [content] is given a modifier for the row itself, which
+ * offers the same Remove to screen readers, who can't swipe. Haptics: a firm tick at the threshold, a softer one if
  * pulled back, a thud on removal.
  */
 @Composable
@@ -55,7 +59,7 @@ internal fun SwipeToRemove(
     modifier: Modifier = Modifier,
     color: Color = MaterialTheme.colorScheme.error,
     contentColor: Color = MaterialTheme.colorScheme.onError,
-    content: @Composable () -> Unit
+    content: @Composable (rowModifier: Modifier) -> Unit
 ) {
     val haptics = rememberAppHaptics()
     val currentOnRemove = rememberUpdatedState(onRemove)
@@ -134,6 +138,16 @@ internal fun SwipeToRemove(
         }
     }
 
+    // On the row's own node, not this wrapper's, which a screen reader never lands on.
+    val rowModifier = remember(haptics) {
+        Modifier.semantics {
+            customActions = listOf(CustomAccessibilityAction("Remove") {
+                haptics(Haptic.Remove)
+                currentOnRemove.value()
+                true
+            })
+        }
+    }
     Box(
         modifier.onSizeChanged { rowWidth = it.width.coerceAtLeast(1) }
             .draggable(
@@ -207,7 +221,7 @@ internal fun SwipeToRemove(
                 }
             }
         }
-        Box(Modifier.graphicsLayer { translationX = offset }) { content() }
+        Box(Modifier.graphicsLayer { translationX = offset }) { content(rowModifier) }
     }
 }
 

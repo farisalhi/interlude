@@ -191,7 +191,10 @@ internal fun DictionaryTheme(
         defaults.copy(large = defaults.extraLarge)
     }
     MaterialExpressiveTheme(colorScheme = colors, typography = typography, shapes = shapes) {
-        androidx.compose.runtime.CompositionLocalProvider(LocalSurfaceTones provides surfaceTones) {
+        androidx.compose.runtime.CompositionLocalProvider(
+            LocalSurfaceTones provides surfaceTones,
+            androidx.compose.ui.platform.LocalHapticFeedback provides rememberSwitchedHapticFeedback()
+        ) {
         if (!showPage) {
             content()
         } else

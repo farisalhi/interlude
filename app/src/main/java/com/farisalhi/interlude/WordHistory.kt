@@ -99,13 +99,13 @@ internal fun LazyListScope.wordHistoryItems(
     itemsIndexed(entries, key = { _, entry -> "$key:${itemKey(entry)}" }) { index, entry ->
         // Segment shapes go by on-screen position, top to bottom.
         val position = if (fromBottom) entries.size - 1 - index else index
-        val row = @Composable {
-            SearchResultRow(entry, position, entries.size, recent = historyIcon) { onOpen(entry) }
+        val row: @Composable (Modifier) -> Unit = { rowModifier ->
+            SearchResultRow(entry, position, entries.size, recent = historyIcon, modifier = rowModifier) { onOpen(entry) }
         }
         if (onRemove != null) {
-            SwipeToRemove(onRemove = { onRemove(entry) }, modifier = Modifier.animateItem()) { row() }
+            SwipeToRemove(onRemove = { onRemove(entry) }, modifier = Modifier.animateItem()) { row(it) }
         } else {
-            Box(Modifier.animateItem()) { row() }
+            Box(Modifier.animateItem()) { row(Modifier) }
         }
     }
 }

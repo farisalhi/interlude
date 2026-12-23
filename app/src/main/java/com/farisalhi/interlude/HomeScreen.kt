@@ -43,7 +43,6 @@ import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Clear
 import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.automirrored.rounded.ViewList
-import androidx.compose.material.icons.automirrored.rounded.HelpOutline
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Folder
@@ -116,7 +115,8 @@ internal fun DictionaryScreen(
     recentStore: RecentSearchStore,
     onOpenDefinition: (Entry) -> Unit,
     onOpenList: (WordList) -> Unit,
-    onOpenReview: () -> Unit
+    onOpenReview: () -> Unit,
+    onOpenSettings: () -> Unit
 ) {
     var selectedTab by rememberSaveable { mutableStateOf(MainTab.Home) }
     val contentInset = contentHorizontalInset()
@@ -153,7 +153,6 @@ internal fun DictionaryScreen(
     val statusBarBlur = if (progressiveBlurSupported) {
         Modifier.underBarBlur(top = { statusBarHeight + PageTopBarHeight })
     } else Modifier
-    var showLicenses by rememberSaveable { mutableStateOf(false) }
     val snackbarHostState = remember { SnackbarHostState() }
     var recentEntries by remember { mutableStateOf<List<Entry>>(emptyList()) }
     var recentWords by remember { mutableStateOf(recentStore.load()) }
@@ -161,42 +160,6 @@ internal fun DictionaryScreen(
 
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         recentWords = recentStore.load()
-    }
-
-    // Backups (Backup.kt), from the sheet behind the cog on Lists: export to a file
-    // the user names, or import one they pick, which merges into Lists.
-    var showBackup by rememberSaveable { mutableStateOf(false) }
-    val importContext = androidx.compose.ui.platform.LocalContext.current
-    val exportBackup = androidx.activity.compose.rememberLauncherForActivityResult(
-        androidx.activity.result.contract.ActivityResultContracts.CreateDocument("application/json")
-    ) { uri ->
-        if (uri == null) return@rememberLauncherForActivityResult
-        val savedSnapshot = collections.savedWords
-        val listsSnapshot = collections.lists
-        val reviewSnapshot = collections.reviewRecords
-        scope.launch {
-            val written = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                writeBackup(importContext, uri, savedSnapshot, listsSnapshot, reviewSnapshot)
-            }
-            val message = if (written) exportSummaryMessage(listsSnapshot.size, savedSnapshot.size) else "Couldn't save the backup"
-            snackbarHostState.currentSnackbarData?.dismiss()
-            snackbarHostState.showSnackbar(message)
-        }
-    }
-    val importBackup = androidx.activity.compose.rememberLauncherForActivityResult(
-        androidx.activity.result.contract.ActivityResultContracts.OpenDocument()
-    ) { uri ->
-        if (uri == null) return@rememberLauncherForActivityResult
-        scope.launch {
-            val backup = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { readBackup(importContext, uri) }
-            val message = if (backup == null) {
-                "That file isn't an Interlude backup"
-            } else {
-                importSummaryMessage(collections.importBackup(backup))
-            }
-            snackbarHostState.currentSnackbarData?.dismiss()
-            snackbarHostState.showSnackbar(message)
-        }
     }
 
     // Removing recents always offers Undo, so a stray swipe costs nothing.
@@ -333,8 +296,9 @@ internal fun DictionaryScreen(
                             SwipeToRemove(
                                 onRemove = { removeRecent(entry.word) },
                                 modifier = Modifier.animateItem()
-                            ) {
+                            ) { rowModifier ->
                                 DictionaryEntryRow(
+                                    rowModifier = rowModifier,
                                     entry = entry,
                                     collections = collections,
                                     shapes = shapes,
@@ -350,8 +314,8 @@ internal fun DictionaryScreen(
                     title = "Dictionary",
                     collapsedTitleAlpha = { collapsedTitleAlpha(headlineGone()) }
                 ) {
-                    IconButton(onClick = { showLicenses = true }) {
-                        Icon(Icons.AutoMirrored.Rounded.HelpOutline, contentDescription = "Licenses and attribution")
+                    IconButton(onClick = onOpenSettings) {
+                        Icon(Icons.Rounded.Settings, contentDescription = "Settings")
                     }
                 }
                 }
@@ -480,8 +444,8 @@ internal fun DictionaryScreen(
                     title = "Lists",
                     collapsedTitleAlpha = { collapsedTitleAlpha(headlineGone()) }
                 ) {
-                    IconButton(onClick = { showBackup = true }) {
-                        Icon(Icons.Rounded.Settings, contentDescription = "Backup")
+                    IconButton(onClick = onOpenSettings) {
+                        Icon(Icons.Rounded.Settings, contentDescription = "Settings")
                     }
                 }
                 }
@@ -629,24 +593,6 @@ internal fun DictionaryScreen(
         }
     }
 
-    if (showLicenses) {
-        LicenseBottomSheet(onDismiss = { showLicenses = false })
-    }
-    if (showBackup) {
-        BackupSheet(
-            onDismiss = { showBackup = false },
-            onExport = {
-                showBackup = false
-                exportBackup.launch(backupFileName())
-            },
-            onImport = {
-                showBackup = false
-                // Some file managers don't label .json files, so accept any file.
-                importBackup.launch(arrayOf("application/json", "text/plain", "application/octet-stream", "*/*"))
-            }
-        )
-    }
-
     if (showCreateList) {
         WordListEditorSheet(onDismiss = { showCreateList = false }) { name, subtitle, description, font, theme ->
             collections.createList(name, subtitle, description, font, theme)
@@ -772,30 +718,3 @@ private fun HomeListsFab(
 }
 
 private enum class MainTab { Home, Lists }
-
-/** "Imported 3 lists and 7 saved words", or why nothing changed. */
-private fun importSummaryMessage(summary: ImportSummary): String {
-    if (summary.changedNothing) return "Everything in that backup is already here"
-    fun count(n: Int, one: String, many: String) = if (n == 1) "1 $one" else "$n $many"
-    val parts = buildList {
-        if (summary.newLists > 0) add(count(summary.newLists, "list", "lists"))
-        if (summary.newSavedWords > 0) add(count(summary.newSavedWords, "saved word", "saved words"))
-    }
-    val added = when (parts.size) {
-        0 -> null
-        1 -> "Imported ${parts[0]}"
-        else -> "Imported ${parts[0]} and ${parts[1]}"
-    }
-    val updated = summary.updatedLists.takeIf { it > 0 }?.let { "added words to ${count(it, "list", "lists")}" }
-    // Said only when it's all that changed: alongside new words, it goes without saying.
-    if (added == null && updated == null) {
-        return "Restored review progress for ${count(summary.reviewProgress, "word", "words")}"
-    }
-    return listOfNotNull(added, updated).joinToString(", ").replaceFirstChar { it.uppercase() }
-}
-
-/** "Backed up 5 lists and 7 saved words". */
-private fun exportSummaryMessage(lists: Int, savedWords: Int): String {
-    fun count(n: Int, one: String, many: String) = if (n == 1) "1 $one" else "$n $many"
-    return "Backed up ${count(lists, "list", "lists")} and ${count(savedWords, "saved word", "saved words")}"
-}

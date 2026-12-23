@@ -46,6 +46,11 @@ class MainActivity : ComponentActivity() {
                         if (lifecycle.currentState == Lifecycle.State.RESUMED) {
                             startActivity(Intent(this, ReviewActivity::class.java))
                         }
+                    },
+                    onOpenSettings = {
+                        if (lifecycle.currentState == Lifecycle.State.RESUMED) {
+                            startActivity(Intent(this, SettingsActivity::class.java))
+                        }
                     }
                 )
             }

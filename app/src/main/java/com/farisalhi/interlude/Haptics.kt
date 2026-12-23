@@ -15,7 +15,10 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.hapticfeedback.HapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.platform.LocalView
 
@@ -47,7 +50,40 @@ internal enum class Haptic {
     Edge
 }
 
-internal class AppHaptics(context: Context, private val view: View) {
+/**
+ * Settings' Vibration switch, read once and then kept here, so every page follows
+ * it at once. The phone's own touch feedback setting still applies on top.
+ */
+internal object HapticsSetting {
+    @Volatile
+    private var on: Boolean? = null
+
+    private fun preferences(context: Context) = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
+
+    fun isOn(context: Context): Boolean =
+        on ?: preferences(context).getBoolean("haptics", true).also { on = it }
+
+    fun set(context: Context, value: Boolean) {
+        on = value
+        preferences(context).edit().putBoolean("haptics", value).apply()
+    }
+}
+
+/** Compose's own feedback (a long press, say), under the same switch as the app's. */
+@Composable
+internal fun rememberSwitchedHapticFeedback(): HapticFeedback {
+    val context = LocalContext.current
+    val system = LocalHapticFeedback.current
+    return remember(context, system) {
+        object : HapticFeedback {
+            override fun performHapticFeedback(hapticFeedbackType: HapticFeedbackType) {
+                if (HapticsSetting.isOn(context)) system.performHapticFeedback(hapticFeedbackType)
+            }
+        }
+    }
+}
+
+internal class AppHaptics(private val context: Context, private val view: View) {
     private val vibrator: Vibrator? = if (Build.VERSION.SDK_INT >= 31) {
         context.getSystemService(VibratorManager::class.java)?.defaultVibrator
     } else {
@@ -66,6 +102,7 @@ internal class AppHaptics(context: Context, private val view: View) {
         )
 
     operator fun invoke(haptic: Haptic) {
+        if (!HapticsSetting.isOn(context)) return
         if (composable && Build.VERSION.SDK_INT >= 31) {
             val effect = compose(haptic)
             // Touch usage, so the system's "touch feedback" setting still applies.
@@ -85,6 +122,7 @@ internal class AppHaptics(context: Context, private val view: View) {
      * of them feels like something stretching.
      */
     fun tension(level: Float) {
+        if (!HapticsSetting.isOn(context)) return
         val t = level.coerceIn(0f, 1f)
         if (composable && Build.VERSION.SDK_INT >= 31) {
             val primitive = if (t < 0.5f) VibrationEffect.Composition.PRIMITIVE_LOW_TICK
@@ -108,7 +146,7 @@ internal class AppHaptics(context: Context, private val view: View) {
      * nearest effect is a full click and a word's worth of them would rattle.
      */
     fun keystroke() {
-        if (!composable || Build.VERSION.SDK_INT < 31) return
+        if (!composable || Build.VERSION.SDK_INT < 31 || !HapticsSetting.isOn(context)) return
         val effect = VibrationEffect.startComposition()
             .addPrimitive(VibrationEffect.Composition.PRIMITIVE_LOW_TICK, 1.0f).compose()
         if (Build.VERSION.SDK_INT >= 33) {

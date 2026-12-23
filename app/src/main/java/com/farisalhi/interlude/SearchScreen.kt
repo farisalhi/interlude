@@ -591,6 +591,7 @@ internal fun SearchResultRow(
     index: Int,
     count: Int,
     recent: Boolean,
+    modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
     SegmentedListItem(
@@ -611,7 +612,7 @@ internal fun SearchResultRow(
         leadingContent = if (recent) {
             { Icon(Icons.Rounded.History, contentDescription = null) }
         } else null,
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth(),
         colors = ListItemDefaults.segmentedColors(containerColor = DictionarySurfaces.card)
     )
 }
@@ -636,6 +637,8 @@ internal fun DictionaryEntryRow(
     collections: WordCollections,
     shapes: ListItemShapes,
     modifier: Modifier = Modifier,
+    // For the row itself, inside the box its lists menu opens from.
+    rowModifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
     WordListMenu(entry.word, collections, modifier) { openMenu ->
@@ -655,7 +658,7 @@ internal fun DictionaryEntryRow(
                 )
             },
             colors = ListItemDefaults.segmentedColors(containerColor = DictionarySurfaces.card),
-            modifier = Modifier.fillMaxWidth()
+            modifier = rowModifier.fillMaxWidth()
         )
     }
 }

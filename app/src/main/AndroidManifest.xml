@@ -35,6 +35,10 @@
             android:name=".ReviewActivity"
             android:exported="false"
             android:enableOnBackInvokedCallback="true" />
+        <activity
+            android:name=".SettingsActivity"
+            android:exported="false"
+            android:enableOnBackInvokedCallback="true" />
         <!-- adjustResize: reading mode (a search page) opens over the list. -->
         <activity
             android:name=".WordListActivity"

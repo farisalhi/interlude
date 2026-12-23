@@ -579,28 +579,6 @@ internal fun ListsEmptyState(onCreateList: () -> Unit, modifier: Modifier = Modi
 }
 
 @Composable
-internal fun WordListSectionHeading(title: String, count: Int) {
-    Row(
-        modifier = Modifier.fillMaxWidth()
-            .padding(horizontal = 8.dp, vertical = 12.dp)
-            .semantics { heading() },
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Text(
-            title,
-            style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.primary
-        )
-        androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
-        Text(
-            count.toString(),
-            style = MaterialTheme.typography.titleSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-    }
-}
-
-@Composable
 internal fun rememberWordCollections(): WordCollections {
     val context = LocalContext.current.applicationContext
     val collections = remember(context) { WordCollections(context) }
@@ -1004,7 +982,7 @@ internal fun Modifier.trackTouch(anchor: TouchAnchor): Modifier =
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun WordListDropdownMenu(
+internal fun WordListDropdownMenu(
     expanded: Boolean,
     onDismiss: () -> Unit,
     at: TouchAnchor? = null,
